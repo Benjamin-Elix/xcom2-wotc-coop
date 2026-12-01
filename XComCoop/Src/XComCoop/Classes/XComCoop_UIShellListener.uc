@@ -30,6 +30,8 @@ event OnInit(UIScreen Screen)
 	}
 
 	class'XComCoop_Session'.static.Get().Init();
+	// A failed connection attempt brings the game back here by itself; the session catches up.
+	class'XComCoop_Session'.static.Get().OnShellLoaded();
 
 	AddButton(Shell);
 	// The timer belongs to the shell, so it goes away with it.

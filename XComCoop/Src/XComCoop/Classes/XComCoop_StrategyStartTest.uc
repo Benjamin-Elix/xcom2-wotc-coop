@@ -103,8 +103,14 @@ function StartStrategy(string Mode)
 	if (bAsLoadedSave)
 	{
 		// The same two things a normal load does: the flag makes StartMatch take the
-		// loaded-save path, the URL option matches the map command of a real load.
-		`ONLINEEVENTMGR.bPerformingStandardLoad = true;
+		// loaded-save path, the URL option matches the map command of a real load. The save
+		// cache index is set too, or this crashes after any earlier load (see the function).
+		if (!class'XComCoop_Util'.static.PrepareStandardLoad())
+		{
+			Say("CoopStartStrategy: this PC has no saves; the loaded-save path needs one. Save any campaign once.");
+			bStarted = false;
+			return;
+		}
 		Command $= LOADING_SAVE_OPTION;
 	}
 	Say("CoopStartStrategy: " $ (bAsLoadedSave ? "as a loaded save" : "plain") $ ": " $ Command);

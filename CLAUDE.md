@@ -49,3 +49,11 @@ powershell.exe -NonInteractive -ExecutionPolicy Bypass -File .scripts\build.ps1 
 ```
 
 I VS Code: Ctrl+Shift+B. Den ferdige moden havner i `<spill>\XComGame\Mods\XComCoop`.
+
+## Publisere
+
+Tittelen og beskrivelsen på Workshop-siden settes på Steam og skal stå i fred. Publiser med
+`powershell -ExecutionPolicy Bypass -File .scripts\publish.ps1` (Valves steamcmd; sender bare filene og
+en endringsnotat). Ikke med ModBuddy: den sender alltid tittel og beskrivelse fra `.XComMod`, og den leser
+hver linje med `[...]` som en ny seksjon, så en beskrivelse med BBCode ble tom og siden blank (29.11.2026).
+`<Description>` i x2proj er en kopi av teksten på Steam; bygget skriver den uten BBCode i `.XComMod`.

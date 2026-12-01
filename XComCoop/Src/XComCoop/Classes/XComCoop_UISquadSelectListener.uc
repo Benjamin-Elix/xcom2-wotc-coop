@@ -17,7 +17,8 @@ event OnInit(UIScreen Screen)
 	local XComCoop_Session Session;
 
 	Session = class'XComCoop_Session'.static.Get();
-	if (Session.bIsHost || Session.SessionState != eCoopState_InCampaign)
+	// Also while the host is on a mission: the campaign here is still the host's.
+	if (Session.bIsHost || (Session.SessionState != eCoopState_InCampaign && Session.SessionState != eCoopState_HostAway))
 	{
 		return;
 	}

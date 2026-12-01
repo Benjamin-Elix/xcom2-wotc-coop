@@ -111,3 +111,36 @@ switch ($config)
 }
 
 $builder.InvokeBuild()
+
+# --- The .XComMod's description ---------------------------------------------------------------
+# The Workshop page's title and description are set on Steam and must stay as they are there, so
+# the mod is published with .scripts\publish.ps1, which leaves them alone. ModBuddy's Publish
+# cannot (PublishPackage.dll, read 01.12.2026): it always sends the title and the description from
+# the generated .XComMod, and it reads that file line by line, taking every line with "[...]" in it
+# for a new section. A description with BBCode therefore went to Steam empty and the page was
+# blank (29.11.2026). X2ModBuildCommon also writes the file in the system's ANSI code page, which
+# spoils characters like "–", and the description can span several lines.
+# So the file is written again here, in case it is still published with ModBuddy or shown in a
+# launcher: the description from the x2proj (read as XML, so as UTF-8) on one line, without BBCode
+# tags, in UTF-8 without a byte order mark. The title stays as X2ModBuildCommon wrote it.
+$x2proj = New-Object System.Xml.XmlDocument
+$x2proj.Load((Join-Path $srcDirectory "XComCoop\XComCoop.x2proj"))
+$msbuild = New-Object System.Xml.XmlNamespaceManager($x2proj.NameTable)
+$msbuild.AddNamespace("m", "http://schemas.microsoft.com/developer/msbuild/2003")
+$descriptionNode = $x2proj.SelectSingleNode("/m:Project/m:PropertyGroup/m:Description", $msbuild)
+$plainDescription = ""
+if ($descriptionNode) {
+    $plainDescription = (($descriptionNode.InnerText -replace '\[[^\]]*\]', ' ') -replace '\s+', ' ').Trim()
+}
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+foreach ($modFile in @($builder.xcomModPath, (Join-Path $gamePath "XComGame\Mods\XComCoop\XComCoop.XComMod"))) {
+    if ([string]::IsNullOrEmpty($modFile) -or !(Test-Path $modFile)) {
+        continue
+    }
+    $old = [System.IO.File]::ReadAllLines($modFile, [System.Text.Encoding]::Default)
+    $publishedLine = $old | Where-Object { $_ -like "publishedFileId=*" } | Select-Object -First 1
+    $titleLine = ($old | Where-Object { $_ -like "Title=*" } | Select-Object -First 1) -replace '[\[\]]', ''
+    $lines = @("[mod]", $publishedLine, $titleLine, "Description=$plainDescription", "RequiresXPACK=true")
+    [System.IO.File]::WriteAllLines($modFile, $lines, $utf8NoBom)
+}
+Write-Host "XComCoop.XComMod written with the description as plain text on one line. Publish with .scripts\publish.ps1: ModBuddy would replace the Workshop page's title and description."

@@ -48,16 +48,16 @@ exec function CoopCompatInfo()
 	}
 }
 
-/// Test with two copies of the game on one PC (both on the same Steam account): hosts over
-/// plain IP instead of Steam. Run it on the Avenger; CoopJoinLocal in the other copy joins.
+/// Hosts over plain IP instead of Steam, the same as USE IP on the co-op screen. Run it on
+/// the Avenger. For two copies of the game on one PC, or a VPN such as Hamachi.
 exec function CoopHostLocal()
 {
 	class'XComCoop_UILobby'.static.Open();
-	class'XComCoop_Session'.static.Get().HostLocal();
+	class'XComCoop_Session'.static.Get().HostOverIP();
 }
 
-/// The other copy, in the main menu: joins the host copy over plain IP. Without an address it
-/// uses LocalTestAddress from XComCoop.ini (this PC).
+/// In the main menu: joins a host over plain IP, the same as JOIN BY IP on the co-op screen.
+/// Without an address it uses LocalTestAddress from XComCoop.ini (this PC).
 exec function CoopJoinLocal(optional string Address)
 {
 	if (!class'XComCoop_Util'.static.IsInShell())
@@ -70,7 +70,7 @@ exec function CoopJoinLocal(optional string Address)
 		Address = class'XComCoop_Config'.default.LocalTestAddress;
 	}
 	class'XComCoop_UILobby'.static.Open();
-	class'XComCoop_Session'.static.Get().JoinLocal(Address);
+	class'XComCoop_Session'.static.Get().JoinOverIP(Address);
 }
 
 /// Prints to the console window and to Launch.log (tag XComCoop).

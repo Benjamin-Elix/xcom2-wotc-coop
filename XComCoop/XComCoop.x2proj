@@ -10,7 +10,48 @@
     <ProjectGuid>{2156D070-D4A3-4613-84A1-15630A7A1C6B}</ProjectGuid>
     <SteamPublishID>3842636042</SteamPublishID>
     <Title>XCOM 2 WotC Co-op [ALPHA - Phase 2 of 7: shared campaign]</Title>
-    <Description>ALPHA TEST BUILD, not a finished co-op mod yet. Where we are: Phase 1 (connect, check versions and mods) works over IP, for example through a VPN such as Hamachi. Connecting through Steam is still in progress. Phase 2 (the host's campaign is copied to a friend, who watches it live) works between two PCs and is being polished. Next: Phase 3 (both players change the campaign), then missions and tactical co-op. Requires X2WOTCCommunityHighlander.</Description>
+    <Description>[h1]XCOM 2: War of the Chosen – Co-op Campaign[/h1]
+
+Play a full War of the Chosen campaign together with a friend. Share the Avenger, plan your strategy together and fight the Chosen as a team.
+
+[hr][/hr]
+
+[h2]⚠ Early Alpha[/h2]
+This mod is in early alpha. [b]Back up your campaign save before you use it.[/b]
+
+[hr][/hr]
+
+[h2]How to play[/h2]
+[olist]
+[*]The host opens [b]CO-OP[/b] from the pause menu on the Avenger.
+[*]The friend joins over IP, for example through [b]Hamachi[/b] or a similar VPN tool.
+[/olist]
+
+[h2]Features[/h2]
+[list]
+[*][b]Shared Avenger:[/b] Both players see the campaign live.
+[*][b]Research:[/b] Both players can start research projects.
+[*][b]Building:[/b] Both players can build rooms and facilities.
+[*][b]Engineering:[/b] Both players can build items.
+[*][b]Live sync:[/b] Changes made by either player show up for both right away.
+[/list]
+
+[h2]Current limitations[/h2]
+[list]
+[*][b]Missions:[/b] Only the host plays missions for now. Co-op missions are in development.
+[*][b]Flying the Avenger:[/b] Only the host can fly the Avenger for now. The soft lock that happened when the second player tried to fly is fixed.
+[/list]
+
+[h2]Requirements[/h2]
+[list]
+[*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=1134256495]X2WOTCCommunityHighlander[/url] for both players
+[*]Both players must run [b]the exact same mods[/b]
+[/list]
+
+[hr][/hr]
+
+[h2]Bug reports &amp; feedback[/h2]
+Found a bug or have a suggestion? Leave a comment below. Bug reports help a lot while the mod is in alpha!</Description>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)' == 'Debug' ">
     <OutputPath>bin\Debug\</OutputPath>
@@ -31,6 +72,7 @@
     <Content Include="Src\XComCoop\Classes\X2DownloadableContentInfo_XComCoopNetTest.uc" />
     <Content Include="Src\XComCoop\Classes\X2DownloadableContentInfo_XComCoopStrategyTest.uc" />
     <Content Include="Src\XComCoop\Classes\X2DownloadableContentInfo_XComCoopTests.uc" />
+    <Content Include="Src\XComCoop\Classes\X2EventListener_XComCoop.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_ChangeWatch.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_CompatInfo.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_Config.uc" />
@@ -38,13 +80,23 @@
     <Content Include="Src\XComCoop\Classes\XComCoop_MissionResult.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_NetTest.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_PopupCallbacks.uc" />
+    <Content Include="Src\XComCoop\Classes\XComCoop_Prefs.uc" />
+    <Content Include="Src\XComCoop\Classes\XComCoop_Requests.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_RollbackTest.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_Session.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_StrategyStartTest.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_Timers.uc" />
+    <Content Include="Src\XComCoop\Classes\XComCoop_UIAdventOperations.uc" />
+    <Content Include="Src\XComCoop\Classes\XComCoop_UIAlertListener.uc" />
+    <Content Include="Src\XComCoop\Classes\XComCoop_UIChosenEncountered.uc" />
+    <Content Include="Src\XComCoop\Classes\XComCoop_UIFactionPopup.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_UIPauseMenuListener.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_UILobby.uc" />
+    <Content Include="Src\XComCoop\Classes\XComCoop_UIResistanceReport.uc" />
+    <Content Include="Src\XComCoop\Classes\XComCoop_UIResistanceReport_ChosenEvents.uc" />
+    <Content Include="Src\XComCoop\Classes\XComCoop_UIScreenForwarder.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_UIShellListener.uc" />
+    <Content Include="Src\XComCoop\Classes\XComCoop_UIStrategyPolicy.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_UISquadSelectListener.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_Util.uc" />
   </ItemGroup>

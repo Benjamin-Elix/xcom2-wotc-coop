@@ -15,8 +15,18 @@
 //           up again on every call.
 //
 //           Locals are named TimerActor, not Timers: Actor already has a field called Timers.
+//
+//           It also passes every frame on to the session (XComCoop_Session.FrameTick), for what
+//           must move smoothly on screen; a timer fires at most once per frame and not in step
+//           with it.
 //---------------------------------------------------------------------------------------
 class XComCoop_Timers extends Info;
+
+event Tick(float DeltaTime)
+{
+	super.Tick(DeltaTime);
+	class'XComCoop_Session'.static.Get().FrameTick(DeltaTime);
+}
 
 /// Calls Target.FuncName after Rate seconds, and then every Rate seconds if bLoop.
 /// Starts the timer over if it already runs. Same as Actor.SetTimer.

@@ -37,7 +37,11 @@ static function bool SetCallback(XComHQPresentationLayer HQPres, out X2StrategyG
 		}
 		else
 		{
-			PropertySet.CallbackFunction = HQPres.CouncilReportAlertCB;
+			// The monthly report. Its handler would open the game's own report screens here,
+			// which reset the month and open each other, ending in the orders and the covert
+			// actions. The host's come by themselves (XComCoop_UIScreenForwarder), so the
+			// button only closes.
+			PropertySet.CallbackFunction = none;
 		}
 		return true;
 	case 'eAlert_LowEngineers':

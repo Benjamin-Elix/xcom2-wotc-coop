@@ -8,6 +8,10 @@
 //
 //           Closing the screen (CLOSE, Esc) keeps the session; LEAVE ends it. The CO-OP
 //           buttons in the main menu and the pause menu open the screen again.
+//
+//           Over IP instead of Steam (a VPN such as Hamachi, a LAN): the host presses USE IP
+//           while waiting, the other player presses JOIN BY IP in the main menu and types
+//           the host's address. Both choices are remembered (XComCoop_Prefs).
 //---------------------------------------------------------------------------------------
 class XComCoop_UILobby extends UIScreen dependson(XComCoop_Session);
 
@@ -22,6 +26,8 @@ const LIST_Y = 355;
 const LIST_HEIGHT = 190;
 const BUTTON_Y = 565;
 const BUTTON_SLOT_WIDTH = 185;
+// Longest address JOIN BY IP accepts (a host name with a port fits).
+const MAX_ADDRESS_CHARS = 64;
 
 var UIPanel Container;
 var UIBGBox BG;
@@ -33,6 +39,7 @@ var UIButton LeaveButton;
 var UIButton RetryButton;
 var UIButton RefreshButton;
 var UIButton StartButton;
+var UIButton IPButton;
 var UIButton CloseButton;
 
 // Friends currently in the list, in the same order as the list items.
@@ -48,6 +55,7 @@ var localized string strHostSubtitle;
 var localized string strClientSubtitle;
 var localized string strStateIdle;
 var localized string strStateWaitingForPlayer;
+var localized string strStateWaitingOverIP;
 var localized string strStateConnecting;
 var localized string strStateChecking;
 var localized string strStateReady;
@@ -57,15 +65,20 @@ var localized string strReadyHostStart;
 var localized string strReadyClient;
 var localized string strStateSendingCampaign;
 var localized string strStateLoadingCampaign;
+var localized string strStateHostAwayHost;
+var localized string strStateHostAwayClient;
 var localized string strStateInCampaignHost;
 var localized string strStateInCampaignClient;
 var localized string strMirrorNoteHost;
 var localized string strMirrorNoteClient;
+var localized string strActionsNoteHost;
+var localized string strActionsNoteClient;
 var localized string strMirrorStatsHost;
 var localized string strMirrorStatsClient;
 var localized string strConnectionOpen;
 var localized string strConnectionClosed;
-var localized string strLocalTest;
+var localized string strOverIPHost;
+var localized string strOverIPClient;
 var localized string strHost;
 var localized string strPlayer2;
 var localized string strYou;
@@ -79,6 +92,11 @@ var localized string strLeave;
 var localized string strRetry;
 var localized string strRefresh;
 var localized string strStart;
+var localized string strJoinByIP;
+var localized string strJoinByIPTitle;
+var localized string strUseIP;
+var localized string strUseSteam;
+var localized string strRejoin;
 var localized string strClose;
 
 /// Opens the lobby screen, or returns it if it is already open.
@@ -129,7 +147,7 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 	FriendsList = Spawn(class'UIList', Container).InitList('Friends', PADDING, LIST_Y, PANEL_WIDTH - 2 * PADDING, LIST_HEIGHT);
 	FriendsList.OnItemClicked = OnFriendClicked;
 
-	// Four slots. RETRY and START never show at the same time, so they share one.
+	// Four slots. RETRY, START and the IP button never show at the same time, so they share one.
 	RefreshButton = Spawn(class'UIButton', Container).InitButton('Refresh', strRefresh, OnRefreshClicked);
 	RefreshButton.SetPosition(PADDING, BUTTON_Y);
 
@@ -138,6 +156,9 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 
 	StartButton = Spawn(class'UIButton', Container).InitButton('Start', strStart, OnStartClicked);
 	StartButton.SetPosition(PADDING + BUTTON_SLOT_WIDTH, BUTTON_Y);
+
+	IPButton = Spawn(class'UIButton', Container).InitButton('IP', strJoinByIP, OnIPClicked);
+	IPButton.SetPosition(PADDING + BUTTON_SLOT_WIDTH, BUTTON_Y);
 
 	LeaveButton = Spawn(class'UIButton', Container).InitButton('Leave', strLeave, OnLeaveClicked);
 	LeaveButton.SetPosition(PADDING + 2 * BUTTON_SLOT_WIDTH, BUTTON_Y);
@@ -171,14 +192,16 @@ simulated function Refresh()
 	Header.SetText(strTitle, Session.bIsHost ? strHostSubtitle : strClientSubtitle);
 
 	Text = StateText(Session);
-	if (Session.bLocalNet)
+	if (Session.bOverIP && Session.SessionState != eCoopState_Idle && Session.SessionState != eCoopState_WaitingForPlayer)
 	{
-		Text $= "<br>" $ class'UIUtilities_Text'.static.GetColoredText(strLocalTest, eUIState_Warning);
+		Text $= "<br>" $ class'UIUtilities_Text'.static.GetColoredText(Session.bIsHost
+			? Repl(strOverIPHost, "%PORT", string(class'XComCoop_Config'.default.NetPort))
+			: Repl(strOverIPClient, "%ADDRESS", Session.HostAddress), eUIState_Warning);
 	}
 
 	// Players
-	MyName = class'XComCoop_Util'.static.GetMyName() $ " (" $ strYou $ ")";
-	OtherName = Session.OtherPlayerName != "" ? Session.OtherPlayerName : strNobodyYet;
+	MyName = class'XComCoop_Util'.static.DisplayName(class'XComCoop_Util'.static.GetMyName()) $ " (" $ strYou $ ")";
+	OtherName = Session.OtherPlayerName != "" ? Session.OtherName() : strNobodyYet;
 	if (Session.bIsHost)
 	{
 		Text $= "<br><br>" $ strHost $ ": " $ MyName $ "<br>" $ strPlayer2 $ ": " $ OtherName;
@@ -217,6 +240,25 @@ simulated function Refresh()
 	RefreshButton.SetVisible(bShowFriends);
 	RetryButton.SetVisible(Session.bIsHost && Session.bHosting && Session.SessionState == eCoopState_Failed);
 	StartButton.SetVisible(Session.bIsHost && Session.SessionState == eCoopState_Ready && class'XComCoop_Util'.static.IsInStrategy());
+	if (ShowsJoinList(Session))
+	{
+		IPButton.SetText(strJoinByIP);
+		IPButton.Show();
+	}
+	else if (ShowsRejoin(Session))
+	{
+		IPButton.SetText(strRejoin);
+		IPButton.Show();
+	}
+	else if (ShowsHostModeSwitch(Session))
+	{
+		IPButton.SetText(Session.bOverIP ? strUseSteam : strUseIP);
+		IPButton.Show();
+	}
+	else
+	{
+		IPButton.Hide();
+	}
 }
 
 simulated function string StateText(XComCoop_Session Session)
@@ -226,7 +268,10 @@ simulated function string StateText(XComCoop_Session Session)
 	switch (Session.SessionState)
 	{
 	case eCoopState_Idle:              return strStateIdle;
-	case eCoopState_WaitingForPlayer:  return strStateWaitingForPlayer;
+	case eCoopState_WaitingForPlayer:
+		return Session.bOverIP
+			? Repl(strStateWaitingOverIP, "%PORT", string(class'XComCoop_Config'.default.NetPort))
+			: strStateWaitingForPlayer;
 	case eCoopState_Connecting:        return strStateConnecting;
 	case eCoopState_Checking:          return strStateChecking;
 	case eCoopState_Ready:
@@ -243,20 +288,47 @@ simulated function string StateText(XComCoop_Session Session)
 	case eCoopState_InCampaign:
 		return class'UIUtilities_Text'.static.GetColoredText(
 			Repl(Session.bIsHost ? strStateInCampaignHost : strStateInCampaignClient, "%PLAYER", Session.OtherName()), eUIState_Good)
-			$ "<br>" $ Repl(Session.bIsHost ? strMirrorNoteHost : strMirrorNoteClient, "%PLAYER", Session.OtherName())
+			$ "<br>" $ Repl(MirrorNote(Session), "%PLAYER", Session.OtherName())
 			$ "<br>" $ (Session.bIsHost
-				? Repl(strMirrorStatsHost, "%COUNT", string(Session.MirrorSent))
-				: Repl(Repl(strMirrorStatsClient, "%COUNT", string(Session.MirrorReceived)), "%DROPPED", string(Session.MirrorRolledBack)));
+				? Repl(Repl(Repl(strMirrorStatsHost, "%COUNT", string(Session.MirrorSent)), "%DONE", string(Session.RequestsDone)), "%PLAYER", Session.OtherName())
+				: Repl(Repl(Repl(Repl(strMirrorStatsClient, "%COUNT", string(Session.MirrorReceived)), "%DROPPED", string(Session.MirrorRolledBack)),
+					"%SENT", string(Session.RequestsSent)), "%PLAYER", Session.OtherName()));
 	case eCoopState_Failed:
 		return class'UIUtilities_Text'.static.GetColoredText(strStateFailed, eUIState_Bad);
+	case eCoopState_HostAway:
+		return Repl(Session.bIsHost ? strStateHostAwayHost : strStateHostAwayClient, "%PLAYER", Session.OtherName());
 	}
 	return "";
 }
 
-/// The host waits for a player: clicking a friend sends an invite.
+/// What each side can do while the campaign is shared: phase 2 (the client watches) or
+/// phase 3 (the client's actions go to the host as requests).
+simulated function string MirrorNote(XComCoop_Session Session)
+{
+	if (class'XComCoop_Config'.default.bClientRequestsToHost)
+	{
+		return Session.bIsHost ? strActionsNoteHost : strActionsNoteClient;
+	}
+	return Session.bIsHost ? strMirrorNoteHost : strMirrorNoteClient;
+}
+
+/// The host waits for a player over Steam: clicking a friend sends an invite. Over IP the
+/// other player types the address instead.
 simulated function bool ShowsInviteList(XComCoop_Session Session)
 {
-	return Session.bIsHost && Session.SessionState == eCoopState_WaitingForPlayer;
+	return Session.bIsHost && Session.SessionState == eCoopState_WaitingForPlayer && !Session.bOverIP;
+}
+
+/// The client waits on the Avenger while the host is on a mission: REJOIN connects again.
+simulated function bool ShowsRejoin(XComCoop_Session Session)
+{
+	return !Session.bIsHost && Session.SessionState == eCoopState_HostAway && !class'XComCoop_Util'.static.IsConnected();
+}
+
+/// The host waits for a player and can switch between Steam and IP.
+simulated function bool ShowsHostModeSwitch(XComCoop_Session Session)
+{
+	return Session.bIsHost && Session.bHosting && Session.SessionState == eCoopState_WaitingForPlayer;
 }
 
 /// Not in a session, in the main menu: clicking a friend joins that friend, who must be hosting.
@@ -275,6 +347,7 @@ simulated function bool ShowsConnection(XComCoop_Session Session)
 	case eCoopState_SendingCampaign:
 	case eCoopState_LoadingCampaign:
 	case eCoopState_InCampaign:
+	case eCoopState_HostAway:
 		return true;
 	}
 	return false;
@@ -321,7 +394,7 @@ simulated function string FriendLabel(OnlineFriend Friend)
 {
 	local string Label;
 
-	Label = Friend.NickName;
+	Label = class'XComCoop_Util'.static.DisplayName(Friend.NickName);
 	if (Friend.bIsPlayingThisGame)
 	{
 		Label $= "  -  " $ strPlayingXCOM;
@@ -412,10 +485,88 @@ simulated function OnStartClicked(UIButton Button)
 	class'XComCoop_Session'.static.Get().StartCampaign();
 }
 
+/// Main menu: JOIN BY IP asks for the host's address. Host, waiting: USE IP / USE STEAM.
+simulated function OnIPClicked(UIButton Button)
+{
+	local XComCoop_Session Session;
+	local TInputDialogData DialogData;
+
+	Session = class'XComCoop_Session'.static.Get();
+	if (ShowsJoinList(Session))
+	{
+		DialogData.strTitle = strJoinByIPTitle;
+		DialogData.iMaxChars = MAX_ADDRESS_CHARS;
+		// The game's text field takes no Ctrl+V (27.11.2026), so a copied address is filled
+		// in when the dialog opens. Otherwise the address used last time.
+		DialogData.strInputBoxText = ClipboardAddress();
+		if (DialogData.strInputBoxText == "")
+		{
+			DialogData.strInputBoxText = class'XComCoop_Prefs'.default.LastJoinAddress;
+		}
+		DialogData.fnCallbackAccepted = OnJoinAddressEntered;
+		Movie.Pres.UIInputDialog(DialogData);
+	}
+	else if (ShowsRejoin(Session))
+	{
+		Session.Rejoin();
+	}
+	else if (ShowsHostModeSwitch(Session))
+	{
+		Session.SetHostOverIP(!Session.bOverIP);
+	}
+}
+
+/// The clipboard, if it holds an IP address (for example copied in Hamachi), else "".
+simulated function string ClipboardAddress()
+{
+	local PlayerController Controller;
+	local string Text;
+
+	Controller = PC;
+	if (Controller == none)
+	{
+		Controller = class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController();
+	}
+	if (Controller == none)
+	{
+		return "";
+	}
+	Text = class'XComCoop_Util'.static.TrimSpaces(Controller.PasteFromClipboard());
+	if (Len(Text) > MAX_ADDRESS_CHARS || !class'XComCoop_Util'.static.LooksLikeIPAddress(Text))
+	{
+		return "";
+	}
+	return Text;
+}
+
+simulated function OnJoinAddressEntered(string Address)
+{
+	local XComCoop_Session Session;
+
+	Address = class'XComCoop_Util'.static.TrimSpaces(Address);
+	Session = class'XComCoop_Session'.static.Get();
+	if (Address == "" || !ShowsJoinList(Session))
+	{
+		return;
+	}
+	class'XComCoop_Prefs'.static.RememberJoinAddress(Address);
+	Session.JoinOverIP(Address);
+}
+
 simulated function OnLeaveClicked(UIButton Button)
 {
-	class'XComCoop_Session'.static.Get().Leave();
+	local XComCoop_Session Session;
+	local bool bWasWatching;
+
+	Session = class'XComCoop_Session'.static.Get();
+	// The campaign on screen is the host's; without the connection it is only a copy.
+	bWasWatching = Session.IsWatching();
+	Session.Leave();
 	CloseScreen();
+	if (bWasWatching)
+	{
+		Session.ReturnToMainMenu();
+	}
 }
 
 /// Closes the screen but keeps the session.

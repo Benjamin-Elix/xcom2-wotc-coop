@@ -179,6 +179,118 @@ static function bool IsDigits(string Text)
 	return Text != "";
 }
 
+/// A player name the game's font can draw. Steam names may hold symbols the font lacks
+/// (stars, asterisk-like signs, emoji), which show as empty boxes (27.11.2026: a name that
+/// starts with U+272A, a circled star). Stars and asterisk-like signs become a plain "*",
+/// the closest the font has. Other symbols are dropped: special spaces, symbols up to the
+/// dingbats, the invisible Hangul filler, private use, surrogates (emoji) and full-width
+/// forms. Dashes, quotes and letters of other alphabets are kept. Returns the name
+/// unchanged if nothing would be left.
+static function string DisplayName(string PlayerName)
+{
+	local string Result;
+	local int i, Code;
+
+	for (i = 0; i < Len(PlayerName); i++)
+	{
+		Code = Asc(Mid(PlayerName, i, 1));
+		if (IsStarLike(Code))
+		{
+			Result $= "*";
+			continue;
+		}
+		if (((Code >= 0x2000 && Code <= 0x2BFF) && !(Code >= 0x2010 && Code <= 0x2027))
+			|| Code == 0x3164
+			|| (Code >= 0xD800 && Code <= 0xF8FF)
+			|| (Code >= 0xFF00 && Code <= 0xFFEF))
+		{
+			continue;
+		}
+		Result $= Mid(PlayerName, i, 1);
+	}
+	// Drop the spaces the removed symbols leave at either end.
+	Result = TrimSpaces(Result);
+	return Result != "" ? Result : PlayerName;
+}
+
+/// Stars and asterisk-like signs: the stars in Miscellaneous Symbols (U+2605-2606), the
+/// star and asterisk dingbats (U+2721-274B), and the asterisk look-alikes elsewhere.
+static function bool IsStarLike(int Code)
+{
+	return (Code >= 0x2605 && Code <= 0x2606)
+		|| (Code >= 0x2721 && Code <= 0x274B)
+		|| Code == 0x2217 || Code == 0x204E || Code == 0x2051 || Code == 0x2042
+		|| Code == 0x066D || Code == 0xFE61 || Code == 0xFF0A;
+}
+
+/// Text without spaces, tabs or line breaks at either end.
+static function string TrimSpaces(string Text)
+{
+	while (Len(Text) > 0 && Asc(Left(Text, 1)) <= 32)
+	{
+		Text = Mid(Text, 1);
+	}
+	while (Len(Text) > 0 && Asc(Right(Text, 1)) <= 32)
+	{
+		Text = Left(Text, Len(Text) - 1);
+	}
+	return Text;
+}
+
+/// True for an IPv4 address, optionally with ":port" ("25.1.2.3", "127.0.0.1:7777").
+/// Only checks the characters and the shape; the connection tells whether it is right.
+static function bool LooksLikeIPAddress(string Text)
+{
+	local array<string> Parts;
+	local string Host;
+	local int Colon, i;
+
+	Colon = InStr(Text, ":");
+	Host = Colon == INDEX_NONE ? Text : Left(Text, Colon);
+	if (Colon != INDEX_NONE && !IsDigits(Mid(Text, Colon + 1)))
+	{
+		return false;
+	}
+	ParseStringIntoArray(Host, Parts, ".", false);
+	if (Parts.Length != 4)
+	{
+		return false;
+	}
+	for (i = 0; i < Parts.Length; i++)
+	{
+		if (!IsDigits(Parts[i]) || Len(Parts[i]) > 3)
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+/// Makes the next strategy map load take the "loaded a save" path (XComHeadquartersGame.StartMatch)
+/// without crashing. Returns false when that is not possible on this PC (no saves at all).
+///
+/// StartMatch calls the native FinishLoadGame when bPerformingStandardLoad is set.
+/// FinishLoadGame looks up the save list (OnlineSub's ContentCache.SaveGames) with
+/// ONLINEEVENTMGR.LoadGameContentCacheIndex and never checks it (XCom2.exe, found 27.11.2026).
+/// LoadGame sets the index to the save it loads and FinishLoadGame sets it to -1 when done, so
+/// after any load in the same game session the next FinishLoadGame reads outside the list and
+/// the game crashes. A freshly started game has 0, which is why the first co-op load worked.
+/// Index 0 is the first save in the list; FinishLoadGame only frees the save data cached for it.
+static function bool PrepareStandardLoad()
+{
+	local array<OnlineSaveGame> Saves;
+
+	`ONLINEEVENTMGR.GetSaveGames(Saves);
+	if (Saves.Length == 0)
+	{
+		// The list is empty, so no index is valid.
+		return false;
+	}
+	`ONLINEEVENTMGR.LoadGameContentCacheIndex = 0;
+	`ONLINEEVENTMGR.bPerformingStandardLoad = true;
+	return true;
+}
+
 static function XComPresentationLayerBase GetPres()
 {
 	local XComPlayerController PC;

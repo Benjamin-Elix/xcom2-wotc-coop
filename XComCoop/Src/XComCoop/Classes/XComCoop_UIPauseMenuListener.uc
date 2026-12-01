@@ -115,7 +115,8 @@ function OnListClicked(UIList ContainerList, int ItemIndex)
 	// Close the pause menu first: it pauses the game, and the co-op screen's timers must run.
 	PauseMenu.OnUCancel();
 	class'XComCoop_UILobby'.static.Open();
-	class'XComCoop_Session'.static.Get().Host();
+	// The same way as last time: Steam, or IP (USE IP on the co-op screen).
+	class'XComCoop_Session'.static.Get().Host(class'XComCoop_Prefs'.default.bHostOverIP);
 }
 
 defaultproperties

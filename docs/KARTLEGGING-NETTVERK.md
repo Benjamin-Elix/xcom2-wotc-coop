@@ -408,7 +408,11 @@ kobler fra og sender spilleren til flerspillermenyen.
   legger bare til `steamsockets` når man ber om Steam.
 - Moden har derfor `CoopHostLocal` og `CoopJoinLocal`. De kobler over IP til `LocalTestAddress` (127.0.0.1), eller
   til adressen `CoopJoinLocal` får. Alt etter tilkoblingen går gjennom den samme koden som over Steam. Med to kopier
-  på samme PC er de ikke prøvd ennå. Mellom to PC-er over et VPN virket de (se under).
+  på samme PC er de ikke prøvd ennå. Mellom to PC-er over et VPN virket de (se under). Siden 27.11.2026 finnes det
+  samme som knapper på co-op-skjermen: USE IP for verten og JOIN BY IP i hovedmenyen.
+- En vert kan ikke ta imot både Steam og IP. Når tjeneren startes med `steamsockets`, logger spillet
+  «Initialized RedirectNetDriver, for redirecting IP connections to Steam sockets»: IP-tilkoblinger blir sendt videre
+  til Steam.
 
 ## Test over Hamachi mellom to PC-er (27.11.2026)
 
@@ -435,5 +439,20 @@ kaller den når `bPerformingStandardLoad` er satt, og det gjør klienten for å 
   indeksen til -1.
 - Klienten kaller ikke `LoadGame`. I et nystartet spill er indeksen 0, og det gikk bra (fase 0, test 4). Har spilleren
   lastet en lagring tidligere i samme økt, er indeksen -1. Da leser `FinishLoadGame` utenfor bufferen og krasjer.
-- Løsning: moden setter `LoadGameContentCacheIndex` til 0 før klienten laster Avengeren. Inntil det er gjort, må
-  klienten starte spillet på nytt og ikke laste noen lagring før den kobler til.
+- Løsning: moden setter `LoadGameContentCacheIndex` til 0 før klienten laster Avengeren
+  (`XComCoop_Util.PrepareStandardLoad`).
+
+Hva indeksen peker på (XCom2.exe, lest ut 27.11.2026). Steam-delen av spillet har per spiller en `ContentListCache`
+(`OnlineSubsystemCommonImpl.uc`) med to lister:
+
+- `SaveGameContent`: alle lagringer spillet har funnet (`OnlineContent`, 0xA8 byte hver). `LoadGame(SlotIndex)`
+  sjekker indeksen mot lengden på denne listen og lagrer den i `LoadGameContentCacheIndex`. `LoadSaveFromFile` gjør
+  det samme etter å ha funnet filen i listen.
+- `SaveGames`: de samme lagringene som `OnlineSaveGame` (0xC0 byte hver, med lagringsdata og topptekst).
+  `FinishLoadGame` slår opp her med samme indeks, så de to listene står i samme rekkefølge. Den tømmer lagringsdataene
+  i oppføringen og skriver «Finished loading %s!».
+
+Ingen andre steder skriver indeksen. Indeks 0 er altså den første lagringen i listen, og `FinishLoadGame` frigjør bare
+dataene som var lest inn for den. `XComOnlineEventMgr.GetSaveGames` gir den samme listen til skript. Er den tom, finnes
+det ingen gyldig indeks. Uten lagringer på PC-en laster klienten derfor ikke, og spilleren får beskjed om å lagre én
+gang først.
