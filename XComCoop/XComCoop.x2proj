@@ -11,47 +11,103 @@
     <SteamPublishID>3842636042</SteamPublishID>
     <Title>XCOM 2 WotC Co-op [ALPHA - Phase 2 of 7: shared campaign]</Title>
     <Description>[h1]XCOM 2: War of the Chosen – Co-op Campaign[/h1]
+[b]Play a whole War of the Chosen campaign with a friend.[/b] Run the Avenger together, plan the war together and fight the Chosen side by side. Each player has their own game, camera and controls, so no screen sharing is needed.
 
-Play a full War of the Chosen campaign together with a friend. Share the Avenger, plan your strategy together and fight the Chosen as a team.
+One of you hosts the campaign and the other joins. From then on you both see the same Avenger, the same Geoscape and the same war.
 
-[hr][/hr]
+[b]EARLY ALPHA: expect bugs, and back up your campaign save before you play.[/b]
 
-[h2]⚠ Early Alpha[/h2]
-This mod is in early alpha. [b]Back up your campaign save before you use it.[/b]
+[b]Free and fan-made.[/b] Not made, endorsed or supported by Firaxis Games or 2K.
 
-[hr][/hr]
-
-[h2]How to play[/h2]
-[olist]
-[*]The host opens [b]CO-OP[/b] from the pause menu on the Avenger.
-[*]The friend joins over IP, for example through [b]Hamachi[/b] or a similar VPN tool.
-[/olist]
-
-[h2]Features[/h2]
+[h2]Run the war together[/h2]
 [list]
-[*][b]Shared Avenger:[/b] Both players see the campaign live.
-[*][b]Research:[/b] Both players can start research projects.
-[*][b]Building:[/b] Both players can build rooms and facilities.
-[*][b]Engineering:[/b] Both players can build items.
-[*][b]Live sync:[/b] Changes made by either player show up for both right away.
+[*][b]Share the Avenger[/b] – you both see the same campaign, live.
+[*][b]Research and build[/b] – start research, build and staff rooms, and make items in Engineering and the Proving Ground.
+[*][b]Manage soldiers[/b] – equip, promote, customize, recruit, train and bond. Soldiers are shared, so both of you can use all of them.
+[*][b]Scan and fly[/b] – both of you can scan, fly the Avenger, make contact and build outposts.
+[*][b]Resistance[/b] – covert actions, the Black Market and Resistance Orders.
+[*][b]Story scenes[/b] – the story cutscenes play for both of you.
+[*][b]Keep busy[/b] – while your friend is on a mission, keep working on the Avenger. Your changes go through when they are back.
+[*][b]Lost connection?[/b] Your game joins again by itself.
 [/list]
 
-[h2]Current limitations[/h2]
+[h2]Fight together[/h2]
 [list]
-[*][b]Missions:[/b] Only the host plays missions for now. Co-op missions are in development.
-[*][b]Flying the Avenger:[/b] Only the host can fly the Avenger for now. The soft lock that happened when the second player tried to fly is fixed.
+[*][b]NEW: The whole trip together[/b] – your friend rides the Skyranger to the mission with the squad, and gets the After Action Report when you are back on the Avenger. Still in testing!
+[*][b]Missions together[/b] – pick [b]CO-OP: TOGETHER[/b] on the squad screen, and you both go. Each of you commands the soldiers you chose.
+[*][b]Choose the squad together[/b] – squad select opens for both of you. The host fills and equips the left side, the friend the right side.
+[*][b]Your own camera[/b] – the camera follows your own soldiers, and your friend's moves don't pull it away. Enemy moves are shown to you both.
+[*][b]Shared turns[/b] – the turn ends when you are both done.
+[*][b]Or go alone[/b] – pick [b]CO-OP: ALONE[/b], and the other player keeps working on the Avenger. When the host plays alone, the friend can watch the mission live.
+[*][b]The big fights[/b] – Avenger defense and the final mission are always played together, and the host starts them.
+[*][b]Dropped out?[/b] If the friend loses the connection, the host takes over their soldiers, so the mission goes on.
+[/list]
+
+[h2]Next up[/h2]
+[list]
+[*][b]Smoother missions together[/b] – less delay and fewer bugs when you fight side by side.
+[/list]
+[b]Then: join a mission in progress.[/b] Missed the start? Your friend can jump into a mission that is already running:
+[list]
+[*][b]Reinforcements by Skyranger[/b] – your friend arrives with fresh soldiers a couple of turns after joining.
+[*][b]Rapid Deployment[/b] – a new Guerrilla Tactics School upgrade that sends more soldiers along.
+[*][b]Hot Drop[/b] – a new Resistance Order that gets them there a turn sooner.
+[*][b]A fair fight[/b] – joining has a small cost, and ADVENT sends extra troops to match.
+[/list]
+
+[h2]Later[/h2]
+[list]
+[*]Steam invites, so no VPN is needed
+[*]Pings, so you can point things out to each other
+[*]More polish and fewer bugs
+[/list]
+
+[h2]How to play[/h2]
+[b]Host[/b]
+[list]
+[*]Load your campaign. On the Avenger, press [b]Esc[/b] and choose [b]CO-OP[/b].
+[*]Press [b]USE IP[/b] and give your friend your IP address.
+[*]When your friend is connected, press [b]START CO-OP[/b].
+[/list]
+[b]Friend[/b]
+[list]
+[*]Start the game and choose [b]CO-OP[/b] on the main menu.
+[*]Press [b]JOIN BY IP[/b] and type the host's address. The campaign loads by itself.
+[/list]
+[b]A mission together[/b]
+[list]
+[*]The host picks a mission. On the squad screen, [b]CO-OP: TOGETHER[/b] is on by default.
+[*]Squad select opens for the friend too. The friend sets up the right side and presses [b]READY[/b]. Then the host launches the mission.
+[*]The friend's game follows by itself. You ride the Skyranger together while the host's game loads the mission.
+[*]In the mission, [b]Tab[/b] switches between your own soldiers. Press [b]End Turn[/b] or [b]Backspace[/b] when you are done.
+[*]After the mission, the friend's game goes back to the Avenger by itself when the host is there.
+[*]Friend left on the Avenger while the host is on the mission? Press [b]Esc[/b], choose [b]CO-OP[/b] and press [b]WATCH MISSION[/b].
+[/list]
+[b]Playing over the internet[/b]
+[list]
+[*]Install [b]Hamachi[/b] (free) on both PCs. One of you creates a network, and the other joins it.
+[*]Use the [b]IPv4 address[/b] shown next to the host's name in Hamachi.
+[*]Other VPN tools, like Radmin VPN or ZeroTier, should work the same way. On the same home network, no VPN is needed.
 [/list]
 
 [h2]Requirements[/h2]
 [list]
 [*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=1134256495]X2WOTCCommunityHighlander[/url] for both players
-[*]Both players must run [b]the exact same mods[/b]
+[*][b]The same version of this mod and the same other mods[/b] for both players. This is checked when your friend joins.
+[*]A VPN tool like [b]Hamachi[/b] when you play over the internet
 [/list]
 
-[hr][/hr]
+[h2]Good to know[/h2]
+[list]
+[*][b]Two players:[/b] one host and one friend.
+[*]The campaign lives in the [b]host's game[/b], and the host saves as usual. The host can also keep playing it alone.
+[*][b]After an update[/b], restart Steam on both PCs before you start the game, so you both get the new version. The CO-OP screen warns you if your versions differ.
+[*][b]Ironman[/b] campaigns can't be shared yet.
+[*]Friend can't connect? Let [b]XCOM 2 through Windows Firewall[/b] on the host's PC, also on public networks.
+[/list]
 
-[h2]Bug reports &amp; feedback[/h2]
-Found a bug or have a suggestion? Leave a comment below. Bug reports help a lot while the mod is in alpha!</Description>
+[h2]Bugs and feedback[/h2]
+Found a bug or have an idea? [b]Leave a comment below![/b] Say what happened and who was the host. The [b]Launch.log[/b] file from both players helps a lot. You find it in Documents › My Games › XCOM2 War of the Chosen › XComGame › Logs.</Description>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)' == 'Debug' ">
     <OutputPath>bin\Debug\</OutputPath>
@@ -76,29 +132,47 @@ Found a bug or have a suggestion? Leave a comment below. Bug reports help a lot 
     <Content Include="Src\XComCoop\Classes\XComCoop_ChangeWatch.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_CompatInfo.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_Config.uc" />
+    <Content Include="Src\XComCoop\Classes\XComCoop_Action_Fire.uc" />
+    <Content Include="Src\XComCoop\Classes\XComCoop_DropInContext.uc" />
+    <Content Include="Src\XComCoop\Classes\XComCoop_Interaction.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_MergeTest.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_MissionResult.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_NetTest.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_PopupCallbacks.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_Prefs.uc" />
+    <Content Include="Src\XComCoop\Classes\XComCoop_QuietAction.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_Requests.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_RollbackTest.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_Session.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_StrategyStartTest.uc" />
+    <Content Include="Src\XComCoop\Classes\XComCoop_Templates.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_Timers.uc" />
+    <Content Include="Src\XComCoop\Classes\XComCoop_TurnObserver.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_UIAdventOperations.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_UIAlertListener.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_UIChosenEncountered.uc" />
+    <Content Include="Src\XComCoop\Classes\XComCoop_UICombatLoseListener.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_UIFactionPopup.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_UIPauseMenuListener.uc" />
+    <Content Include="Src\XComCoop\Classes\XComCoop_UIAfterAction.uc" />
+    <Content Include="Src\XComCoop\Classes\XComCoop_UIDropShipBriefing.uc" />
+    <Content Include="Src\XComCoop\Classes\XComCoop_UIHackingScreen.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_UILobby.uc" />
+    <Content Include="Src\XComCoop\Classes\XComCoop_UILootListener.uc" />
+    <Content Include="Src\XComCoop\Classes\XComCoop_UIMissionResult.uc" />
+    <Content Include="Src\XComCoop\Classes\XComCoop_UIMissionSummaryListener.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_UIResistanceReport.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_UIResistanceReport_ChosenEvents.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_UIScreenForwarder.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_UIShellListener.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_UIStrategyPolicy.uc" />
+    <Content Include="Src\XComCoop\Classes\XComCoop_UISquadSelect.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_UISquadSelectListener.uc" />
+    <Content Include="Src\XComCoop\Classes\XComCoop_UISquadSelectPanel.uc" />
+    <Content Include="Src\XComCoop\Classes\XComCoop_UITacticalPanel.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_Util.uc" />
+    <Content Include="Src\XComCoop\Classes\XComCoop_WatchReplayMgr.uc" />
+    <Content Include="Src\XComCoop\Classes\XComCoop_XGPlayer.uc" />
   </ItemGroup>
   <ItemGroup>
     <Folder Include="Config" />

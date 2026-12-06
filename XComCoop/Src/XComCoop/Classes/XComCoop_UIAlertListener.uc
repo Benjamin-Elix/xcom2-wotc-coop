@@ -36,5 +36,6 @@ event OnInit(UIScreen Screen)
 
 defaultproperties
 {
-	ScreenClass = class'UIAlert';
+	// None, and the screen is cast in OnInit (CLAUDE.md): another mod's version of it counts too.
+	ScreenClass = none;
 }

@@ -310,6 +310,16 @@ static function bool IsInStrategy()
 	return XComHeadquartersGame(class'WorldInfo'.static.GetWorldInfo().Game) != none;
 }
 
+/// In a mission (a tactical map), on either side: the host playing it, or the client watching it.
+/// The main menu does not count: its XComShellGRI extends XComTacticalGRI.
+static function bool IsInTactical()
+{
+	local GameReplicationInfo GRI;
+
+	GRI = class'WorldInfo'.static.GetWorldInfo().GRI;
+	return XComTacticalGRI(GRI) != none && XComShellGRI(GRI) == none;
+}
+
 static function bool IsConnected()
 {
 	return `XCOMNETMANAGER.HasConnections();

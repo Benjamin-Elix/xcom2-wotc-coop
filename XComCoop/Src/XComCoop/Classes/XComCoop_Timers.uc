@@ -19,6 +19,10 @@
 //           It also passes every frame on to the session (XComCoop_Session.FrameTick), for what
 //           must move smoothly on screen; a timer fires at most once per frame and not in step
 //           with it.
+//
+//           It ticks while the game is paused too (bAlwaysTick): the pause menu pauses the
+//           strategy game, and co-op is opened from it. The heartbeat and the mirroring go on
+//           while a player has it open.
 //---------------------------------------------------------------------------------------
 class XComCoop_Timers extends Info;
 
@@ -88,4 +92,5 @@ static function XComCoop_Timers Find(bool bCreate)
 
 defaultproperties
 {
+	bAlwaysTick=true
 }

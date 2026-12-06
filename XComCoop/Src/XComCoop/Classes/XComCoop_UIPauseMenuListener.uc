@@ -121,5 +121,6 @@ function OnListClicked(UIList ContainerList, int ItemIndex)
 
 defaultproperties
 {
-	ScreenClass = class'UIPauseMenu';
+	// None, and the screen is cast in OnInit (CLAUDE.md): another mod's version of it counts too.
+	ScreenClass = none;
 }

@@ -110,5 +110,6 @@ function OnCoopClicked(UIButton Button)
 
 defaultproperties
 {
-	ScreenClass = class'UIFinalShell';
+	// None, and the screen is cast in OnInit (CLAUDE.md): another mod's version of it counts too.
+	ScreenClass = none;
 }

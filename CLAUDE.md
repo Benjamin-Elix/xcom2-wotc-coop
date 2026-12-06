@@ -27,6 +27,11 @@ Brukeren skriver norsk; svar på norsk.
   («World ... not cleaned up by garbage collection»). Slå opp skjermen når du trenger den. La skjermen selv spørre
   etter endringer med en timer på seg selv (se `XComCoop_UILobby.Poll`). Timere og delegater skal peke *fra*
   actoren *til* det varige objektet, ikke omvendt.
+- **`UIScreenListener`: la `ScreenClass` stå som `none`, og sjekk skjermen med en cast først i hver hendelse**
+  (`if (UISquadSelect(Screen) == none) return;`). Spillet sammenligner `ScreenClass` i maskinkode, og moddere melder
+  at en skjerm som en annen mod har byttet ut (`ModClassOverrides`, for eksempel et annet troppvalg) ikke regnes som
+  klassen den erstatter. Da går lytteren aldri av. Det som bygger på spillets egen utforming av en skjerm (delt
+  troppvalg), sjekker `Screen.Class` og lar andre mod-ers utgaver være.
 - **Lag aldri en Steam-lobby** (`CreateLobby`). Spillet starter da en Steam-spillserver som tar over alle
   Steam-tilkoblingene til spillet lukkes, og ID-en dens kan ikke leses fra skriptet. Se
   [docs/KARTLEGGING-NETTVERK.md](docs/KARTLEGGING-NETTVERK.md).
@@ -35,6 +40,12 @@ Brukeren skriver norsk; svar på norsk.
 - **Slå på Steam-relé før hver co-op-tilkobling** (`XComCoop_Util.SetSteamRelay`, før `CreateServer`/`CreateClient`).
   Spillet slår det av når Steam starter. Uten relé når ikke to vanlige hjemmenett hverandre: forespørselen kommer
   aldri fram til verten. Se [docs/KARTLEGGING-NETTVERK.md](docs/KARTLEGGING-NETTVERK.md).
+- **Les eller send aldri hele historikken mens reglene bygger en spilltilstand i en annen tråd** (`SendHistory`,
+  `SendPartialHistory`, lagring). Trekk som kan avbrytes bygges slik (`LatentSubmitGameStateContext`). Sjekk
+  `XComCoop_Session.HistoryBeingBuilt` først og prøv igjen på et senere bilde. Vertens spill krasjet to ganger
+  06.12.2026 av dette.
+- **Et tomt navn som tekst er «None», ikke «».** `string('')` gir «None». Send et eget ja/nei-felt, eller send «»
+  selv, når et svar over nettet skal si «ingen grunn».
 - **Timere for objekter som ikke er actors** (`XComCoop_Session`, testklassene) går gjennom `XComCoop_Timers`
   (`Schedule`, `Cancel`, `IsScheduled`). Aldri `WorldInfo.SetTimer`: `WorldInfo` har `bTickIsDisabled=true` i
   XCOM 2, så tidtakere på den går aldri av.
@@ -52,8 +63,22 @@ I VS Code: Ctrl+Shift+B. Den ferdige moden havner i `<spill>\XComGame\Mods\XComC
 
 ## Publisere
 
-Tittelen og beskrivelsen på Workshop-siden settes på Steam og skal stå i fred. Publiser med
-`powershell -ExecutionPolicy Bypass -File .scripts\publish.ps1` (Valves steamcmd; sender bare filene og
-en endringsnotat). Ikke med ModBuddy: den sender alltid tittel og beskrivelse fra `.XComMod`, og den leser
-hver linje med `[...]` som en ny seksjon, så en beskrivelse med BBCode ble tom og siden blank (29.11.2026).
-`<Description>` i x2proj er en kopi av teksten på Steam; bygget skriver den uten BBCode i `.XComMod`.
+Publiser med VS Code-oppgaven «Publiser til Workshop» (Terminal → Run Task), eller med
+`powershell -ExecutionPolicy Bypass -File .scripts\publish.ps1` (Valves steamcmd i `C:\steamcmd`). Den sender bare
+filene og en endringsnotat. **Tittelen, teksten og bildet på Workshop-siden er brukerens.** Brukeren endrer dem på
+Steam, og publiseringen lar dem stå.
+
+`-Picture` sender `XComCoop/ModPreview.jpg` (under 1 MB) som bilde. `-Text` sender `<Description>` fra x2proj og
+erstatter teksten på Steam. Med en av dem sendes ingen filer. Bruk `-Text` bare når brukeren ber om det.
+
+`<Description>` i x2proj er Claudes utkast (BBCode, engelsk). Når et steg i en fase publiseres, oppdater utkastet og
+gi brukeren de nye linjene, så limer brukeren dem inn på Steam:
+- Nye funksjoner går i «Run the war together» eller «Fight together», og den nyeste merkes `NEW:`.
+- Oppdater «Next up», «Later» og «How to play».
+- Hold den enkel for spillerne: ingen faser, protokoll eller interne navn.
+- Bruk fet skrift og **ingen emojier** (brukeren 04.12.2026).
+- Ikke bruk `"`, `\` eller `&` i teksten.
+
+Ikke publiser med ModBuddy. Den skriver over tittelen («XComCoop») og teksten hver gang, og det kan ikke slås av.
+Den leser også hver linje med `[...]` som en ny seksjon, så BBCode blir borte. Bygget skriver derfor teksten som ren
+tekst på én linje i `.XComMod`, i tilfelle ModBuddy brukes likevel.

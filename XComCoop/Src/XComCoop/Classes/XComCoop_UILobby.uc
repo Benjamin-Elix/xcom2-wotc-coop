@@ -67,6 +67,9 @@ var localized string strStateSendingCampaign;
 var localized string strStateLoadingCampaign;
 var localized string strStateHostAwayHost;
 var localized string strStateHostAwayClient;
+var localized string strStateLostClient;
+var localized string strStateClientAwayHost;
+var localized string strStateClientAwayClient;
 var localized string strStateInCampaignHost;
 var localized string strStateInCampaignClient;
 var localized string strMirrorNoteHost;
@@ -97,6 +100,8 @@ var localized string strJoinByIPTitle;
 var localized string strUseIP;
 var localized string strUseSteam;
 var localized string strRejoin;
+var localized string strWatchMission;
+var localized string strSquadSelect;
 var localized string strClose;
 
 /// Opens the lobby screen, or returns it if it is already open.
@@ -245,6 +250,16 @@ simulated function Refresh()
 		IPButton.SetText(strJoinByIP);
 		IPButton.Show();
 	}
+	else if (ShowsWatch(Session))
+	{
+		IPButton.SetText(strWatchMission);
+		IPButton.Show();
+	}
+	else if (ShowsSquadSelect(Session))
+	{
+		IPButton.SetText(strSquadSelect);
+		IPButton.Show();
+	}
 	else if (ShowsRejoin(Session))
 	{
 		IPButton.SetText(strRejoin);
@@ -296,7 +311,13 @@ simulated function string StateText(XComCoop_Session Session)
 	case eCoopState_Failed:
 		return class'UIUtilities_Text'.static.GetColoredText(strStateFailed, eUIState_Bad);
 	case eCoopState_HostAway:
+		if (!Session.bIsHost && Session.bConnectionLost)
+		{
+			return Repl(strStateLostClient, "%PLAYER", Session.OtherName());
+		}
 		return Repl(Session.bIsHost ? strStateHostAwayHost : strStateHostAwayClient, "%PLAYER", Session.OtherName());
+	case eCoopState_ClientAway:
+		return Repl(Session.bIsHost ? strStateClientAwayHost : strStateClientAwayClient, "%PLAYER", Session.OtherName());
 	}
 	return "";
 }
@@ -319,10 +340,30 @@ simulated function bool ShowsInviteList(XComCoop_Session Session)
 	return Session.bIsHost && Session.SessionState == eCoopState_WaitingForPlayer && !Session.bOverIP;
 }
 
-/// The client waits on the Avenger while the host is on a mission: REJOIN connects again.
+/// The client waits on the Avenger while the host is on a mission: REJOIN connects again. Phase
+/// 4: also back from its own mission, when bringing the results over did not get through.
 simulated function bool ShowsRejoin(XComCoop_Session Session)
 {
-	return !Session.bIsHost && Session.SessionState == eCoopState_HostAway && !class'XComCoop_Util'.static.IsConnected();
+	// A try of the client's own to join again (AutoRejoin) has a connection waiting; REJOIN takes over.
+	return !Session.bIsHost && (Session.SessionState == eCoopState_HostAway || Session.SessionState == eCoopState_ClientAway)
+		&& (!class'XComCoop_Util'.static.IsConnected() || Session.bQuietConnecting) && class'XComCoop_Util'.static.IsInStrategy();
+}
+
+/// Phase 5, step 1: the client on the Avenger is connected to the host during its mission; WATCH
+/// MISSION loads the mission here (Session.RequestWatch).
+simulated function bool ShowsWatch(XComCoop_Session Session)
+{
+	return !Session.bIsHost && Session.bHostMissionLink && Session.SessionState == eCoopState_HostAway && !Session.bWatchRequested
+		&& class'XComCoop_Util'.static.IsConnected() && class'XComCoop_Util'.static.IsInStrategy();
+}
+
+/// Phase 5, step 6: the host is choosing the squad for a mission for both players, and this player
+/// closed its own side of that squad select: SQUAD SELECT opens it again once this screen and the
+/// pause menu are closed (Session.ReopenSquadSelect).
+simulated function bool ShowsSquadSelect(XComCoop_Session Session)
+{
+	return !Session.bIsHost && Session.bSquadSelectShared && Session.bSquadSelectDismissed && Session.SessionState == eCoopState_InCampaign
+		&& class'XComCoop_Util'.static.IsInStrategy();
 }
 
 /// The host waits for a player and can switch between Steam and IP.
@@ -348,6 +389,7 @@ simulated function bool ShowsConnection(XComCoop_Session Session)
 	case eCoopState_LoadingCampaign:
 	case eCoopState_InCampaign:
 	case eCoopState_HostAway:
+	case eCoopState_ClientAway:
 		return true;
 	}
 	return false;
@@ -505,6 +547,14 @@ simulated function OnIPClicked(UIButton Button)
 		}
 		DialogData.fnCallbackAccepted = OnJoinAddressEntered;
 		Movie.Pres.UIInputDialog(DialogData);
+	}
+	else if (ShowsWatch(Session))
+	{
+		Session.RequestWatch();
+	}
+	else if (ShowsSquadSelect(Session))
+	{
+		Session.ReopenSquadSelect();
 	}
 	else if (ShowsRejoin(Session))
 	{

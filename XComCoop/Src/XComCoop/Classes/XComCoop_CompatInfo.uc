@@ -24,6 +24,13 @@ var int EngineVersion;
 var string HighlanderVersion;
 var string PlayerName;
 var array<CompatModEntry> Mods;     // enabled mods and DLC, minus ModsIgnoredInCompatCheck
+// Not compared. Phase 5: the sender is in a mission; a host there listens so the client can watch
+// (Session.LinkToHostMission). After the mods in the wire format.
+var bool bOnMission;
+// Not compared. The host, from a mission it started for both players (Session.SendCompat sets it): the
+// client's game goes there by itself (Session.CheckCompat). Last in the wire format; a build without it
+// reads it as false.
+var bool bMissionForBoth;
 
 // True when the data came from a different protocol; only ProtocolVersion is valid then.
 var bool bProtocolOnly;
@@ -78,6 +85,7 @@ static function XComCoop_CompatInfo BuildLocal()
 		}
 		Info.Mods.AddItem(Entry);
 	}
+	Info.bOnMission = class'XComCoop_Util'.static.IsInTactical();
 
 	return Info;
 }
@@ -100,6 +108,8 @@ function WriteBytes(out array<byte> Data)
 		class'XComGameStateNetworkManager'.static.AddCommandParam_String(Mods[i].DLCName, Data);
 		class'XComGameStateNetworkManager'.static.AddCommandParam_String(Mods[i].FriendlyName, Data);
 	}
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Bool(bOnMission, Data);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Bool(bMissionForBoth, Data);
 }
 
 /// Returns none if the data is empty or cut short.
@@ -141,6 +151,14 @@ static function XComCoop_CompatInfo ReadBytes(array<byte> Data)
 		if (Data.Length == 0) return none;
 		Entry.FriendlyName = class'XComGameStateNetworkManager'.static.GetCommandParam_String(Data);
 		Info.Mods.AddItem(Entry);
+	}
+	if (Data.Length > 0)
+	{
+		Info.bOnMission = class'XComGameStateNetworkManager'.static.GetCommandParam_Bool(Data);
+	}
+	if (Data.Length > 0)
+	{
+		Info.bMissionForBoth = class'XComGameStateNetworkManager'.static.GetCommandParam_Bool(Data);
 	}
 
 	return Info;
@@ -286,5 +304,6 @@ function string Summary()
 		$ " engine=" $ EngineVersion
 		$ " highlander=" $ HighlanderVersion
 		$ " player='" $ PlayerName $ "'"
-		$ " mods=" $ Mods.Length;
+		$ " mods=" $ Mods.Length
+		$ (bOnMission ? " on a mission" : "");
 }

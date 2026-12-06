@@ -45,6 +45,7 @@
 //            "Weapon Upgrade"                 WeaponUpgrade  (weapon, slot, upgrade)
 //            "Weapon Customize"               WeaponCustomize (weapon, name and colours)
 //            "Unit Customize"                 UnitCustomize  (soldier, look, names, country, biography)
+//            "Soldier Promotion", a new rank  RankUp         (soldier, the new rank, the class: a rookie's is picked then)
 //            "Soldier Promotion",
 //            "Resistance Hero Promotion"      PromoteSoldier (soldier, rank, branch, paid with AP or not)
 //            "Order Recruit"                  RecruitSoldier (recruit)
@@ -54,6 +55,8 @@
 //            "Set Pending Point Of Travel"    FlyTo          (destination)
 //            "Initiate Making Contact"        MakeContact    (region)
 //            "Initiate Building Outpost"      BuildOutpost   (region)
+//          Squad select chosen together (phase 5, step 6):
+//            "XComCoop: squad slot"           SquadSlot      (the place, the soldier put there or none, who stood there)
 //          The client keeps its own version until the host's arrives, so nothing blinks.
 //  Host:   Execute checks the request against its campaign as it is now (first come, first
 //          served) and calls the game functions the screens call. What it cannot do, it
@@ -65,6 +68,10 @@ class XComCoop_Requests extends Object;
 
 // The start of the change's name when the GTS sells an unlock (UIOfficerTrainingSchool.OnUnlockOption).
 const GTS_UNLOCK_CHANGE = "OTS Ability Unlock -";
+// The change the client's copy of squad select makes when its player fills or empties a place in
+// the squad (XComCoop_UISquadSelect.ChangeSlot). Not the game's own "Squad Selection": that one
+// belongs to a squad select the client leads itself (phase 4), which sends nothing.
+const SQUAD_SLOT_CHANGE = "XComCoop: squad slot";
 
 struct CoopRequest
 {
@@ -120,6 +127,7 @@ var localized string strDoneWeaponUpgrade;
 var localized string strDoneWeaponCustomize;
 var localized string strDoneUnitCustomize;
 var localized string strDonePromoteSoldier;
+var localized string strDoneRankUp;
 var localized string strDoneRecruitSoldier;
 var localized string strDoneDismissSoldier;
 var localized string strDoneScan;
@@ -130,13 +138,24 @@ var localized string strDoneBlackMarketSell;
 var localized string strDoneResistanceGood;
 var localized string strDoneCancelProvingGround;
 var localized string strDoneMoveBuildQueue;
+var localized string strDoneSquadSlot;
 var localized string strSoldiers;
 var localized string strReasonCannotEquip;
 var localized string strReasonSoldierInUse;
 var localized string strReasonNotOnGeoscape;
 var localized string strReasonHostBusy;
 var localized string strReasonInFlight;
+var localized string strReasonWaitsForGeoscape;
+var localized string strReasonHostFlewFirst;
 var localized string strReasonMissionHostOnly;
+var localized string strReasonMissionInProgress;
+var localized string strReasonBothPlayersMission;
+var localized string strReasonSquadChanged;
+var localized string strReasonTryAgain;
+var localized string strReasonNotDuringMission;
+var localized string strReasonSoldierOnMission;
+var localized string strReasonMadeMeanwhile;
+var localized string strReasonNotConnected;
 var localized string strReasonOrdersClosed;
 var localized string strReasonNotAvailable;
 var localized string strReasonCannotAfford;
@@ -146,6 +165,10 @@ var localized string strReasonNoStaff;
 var localized string strReasonSlotTaken;
 var localized string strReasonCannotMove;
 var localized string strReasonHostNotReady;
+var localized string strReasonSquadSelectClosed;
+var localized string strReasonNotYourPlace;
+var localized string strReasonAlreadyInSquad;
+var localized string strReasonPlaceChanged;
 var localized string strReasonUnknown;
 
 // --- Client: recognizing actions ---------------------------------------------------------------
@@ -186,6 +209,11 @@ static function bool Recognize(XComGameState GameState, int BaseIndex, out CoopR
 	if (Left(Context.ChangeInfo, Len(GTS_UNLOCK_CHANGE)) == GTS_UNLOCK_CHANGE)
 	{
 		RecognizeSoldierUnlock(GameState, Request);
+		return Request.Kind != '';
+	}
+	if (Context.ChangeInfo == SQUAD_SLOT_CHANGE)
+	{
+		RecognizeSquadSlot(GameState, Request);
 		return Request.Kind != '';
 	}
 	switch (Context.ChangeInfo)
@@ -309,6 +337,37 @@ static function bool Recognize(XComGameState GameState, int BaseIndex, out CoopR
 		break;
 	}
 	return Request.Kind != '';
+}
+
+/// XComCoop_UISquadSelect.ChangeSlot: the place in the squad that holds another soldier than before,
+/// or none. One place per change.
+static function RecognizeSquadSlot(XComGameState GameState, out CoopRequest Request)
+{
+	local XComGameState_HeadquartersXCom XComHQ, OldHQ;
+	local int i, NewID, OldID;
+
+	foreach GameState.IterateByClassType(class'XComGameState_HeadquartersXCom', XComHQ)
+	{
+		OldHQ = XComGameState_HeadquartersXCom(Before(GameState, XComHQ.ObjectID));
+		if (OldHQ == none)
+		{
+			return;
+		}
+		for (i = 0; i < XComHQ.Squad.Length || i < OldHQ.Squad.Length; i++)
+		{
+			NewID = i < XComHQ.Squad.Length ? XComHQ.Squad[i].ObjectID : 0;
+			OldID = i < OldHQ.Squad.Length ? OldHQ.Squad[i].ObjectID : 0;
+			if (NewID != OldID)
+			{
+				Request.Kind = 'SquadSlot';
+				Request.Index = i;
+				Request.UnitID = NewID;
+				Request.OldID = OldID;
+				return;
+			}
+		}
+		return;
+	}
 }
 
 /// XComHQ.SetNewResearchProject: the project started or resumed (one paused or removed on the
@@ -1257,7 +1316,11 @@ static function RecognizeUnitCustomize(XComGameState GameState, out CoopRequest 
 }
 
 /// UIArmory_Promotion and UIArmory_PromotionHero (ComfirmAbilityCallback): the ability bought,
-/// as its rank and branch.
+/// as its rank and branch. The Armory's promote button makes a "Soldier Promotion" too
+/// (X2StrategyGameRulesetDataStructures.PromoteSoldier): a new rank, for a rookie with the class
+/// the client's game picked. That one is a RankUp; the abilities the new rank brings by itself
+/// are part of it. Sent as an ability, a rookie's promotion was refused (the host's soldier had
+/// no rank to buy it at), and the client's promotion screen stood empty (01.12.2026).
 static function RecognizePromotion(XComGameState GameState, bool bHeroScreen, out CoopRequest Request)
 {
 	local XComGameState_Unit Unit, OldUnit;
@@ -1270,6 +1333,14 @@ static function RecognizePromotion(XComGameState GameState, bool bHeroScreen, ou
 		if (OldUnit == none)
 		{
 			continue;
+		}
+		if (Unit.GetRank() > OldUnit.GetRank())
+		{
+			Request.Kind = 'RankUp';
+			Request.UnitID = Unit.ObjectID;
+			Request.Index = Unit.GetRank();
+			Request.TemplateName = Unit.GetSoldierClassTemplateName();
+			return;
 		}
 		for (i = 0; i < Unit.m_SoldierProgressionAbilties.Length; i++)
 		{
@@ -1326,7 +1397,8 @@ static function RecognizeRecruit(XComGameState GameState, out CoopRequest Reques
 /// The scan button is not recognized here: whether "Update Scanning Site" started or paused
 /// the scan is protected in XComGameState_ScanningSite. The session sees the button itself
 /// (Session.FreezeClientTime: the client's time scale is scanning only right after it) and
-/// sends ScanRequest. Pausing is not sent: the client's game pauses by itself when a popup
+/// sends ScanRequest; a press while the host scans is sent as the press that stops it (bFlag).
+/// A pause of the client's own is not sent: the client's game pauses by itself when a popup
 /// opens on its Geoscape (XGGeoscape.Pause), and the host's time would stop with it.
 static function bool ScanRequest(int BaseIndex, out CoopRequest Request)
 {
@@ -1554,12 +1626,15 @@ static function name Execute(const out CoopRequest Request, out string Label)
 		return CustomizeUnit(Request);
 	case 'PromoteSoldier':
 		return PromoteSoldier(Request);
+	case 'RankUp':
+		return RankUp(Request);
 	case 'RecruitSoldier':
 		return RecruitSoldier(Request.UnitID);
 	case 'DismissSoldier':
 		return DismissSoldier(Request.UnitID);
 	case 'Scan':
-		return StartScan(Request.ObjectID);
+		// bFlag: the client pressed the scan button while this game was scanning, to stop it.
+		return Request.bFlag ? StopScan() : StartScan(Request.ObjectID);
 	case 'FlyTo':
 		return FlyTo(Request.ObjectID);
 	case 'MakeContact':
@@ -1573,9 +1648,86 @@ static function name Execute(const out CoopRequest Request, out string Label)
 		return CancelProvingGround(Request.ObjectID);
 	case 'MoveBuildQueue':
 		return MoveBuildQueue(Request);
+	case 'SquadSlot':
+		return SetSquadSlot(Request);
 	default:
 		return 'Unknown';
 	}
+}
+
+/// Squad select chosen together (phase 5, step 6): a soldier into one of the client's places in the
+/// squad, or out of it. Done through the host's open squad select the way that screen does it itself
+/// (UISquadSelect.ChangeSlot: the screen's pending copy of the headquarters, then StoreGameStateChanges),
+/// so the screen and the campaign stay one. Only while squad select is shared, only the client's own
+/// places, and the place must still hold what the client saw there (first come, first served).
+static function name SetSquadSlot(const out CoopRequest Request)
+{
+	local XComCoop_Session Session;
+	local UISquadSelect SquadSelect;
+	local XComGameState_HeadquartersXCom XComHQ;
+	local XComGameState_MissionSite Mission;
+	local XComGameState_Unit Unit;
+	local GeneratedMissionData MissionData;
+	local StateObjectReference UnitRef;
+	local int Slot, CurrentID, MinRank, MaxRank, i;
+
+	Session = class'XComCoop_Session'.static.Get();
+	SquadSelect = class'XComCoop_Session'.static.OpenSquadSelect();
+	if (!Session.bSquadSelectShared || SquadSelect == none || SquadSelect.bLaunched)
+	{
+		return 'SquadSelectClosed';
+	}
+	Slot = Request.Index;
+	if (Slot < 0 || Slot >= SquadSelect.SoldierSlotCount || Session.ClientSquadSlots.Find(Slot) == INDEX_NONE)
+	{
+		return 'NotYourPlace';
+	}
+	XComHQ = GetXComHQ();
+	CurrentID = Slot < XComHQ.Squad.Length ? XComHQ.Squad[Slot].ObjectID : 0;
+	if (CurrentID != Request.OldID)
+	{
+		return 'PlaceChanged';
+	}
+	if (CurrentID == Request.UnitID)
+	{
+		// Already so here; nothing to change, and nothing follows (Session.HandleRequestResult).
+		return '';
+	}
+	if (Request.UnitID != 0)
+	{
+		Unit = CrewSoldier(Request.UnitID);
+		if (Unit == none)
+		{
+			return 'NotAvailable';
+		}
+		for (i = 0; i < XComHQ.Squad.Length; i++)
+		{
+			if (XComHQ.Squad[i].ObjectID == Request.UnitID)
+			{
+				return 'AlreadyInSquad';
+			}
+		}
+		// What the game's own list of soldiers checks (UIPersonnel_SquadSelect.UpdateList).
+		MissionData = XComHQ.GetGeneratedMissionData(XComHQ.MissionRef.ObjectID);
+		Mission = XComGameState_MissionSite(`XCOMHISTORY.GetGameStateForObjectID(XComHQ.MissionRef.ObjectID));
+		if (!Unit.CanGoOnMission(MissionData.Mission.AllowDeployWoundedUnits)
+			|| (Mission != none && Mission.HasRankLimits(MinRank, MaxRank) && (Unit.GetRank() < MinRank || Unit.GetRank() > MaxRank)))
+		{
+			return 'NotAvailable';
+		}
+		UnitRef = Unit.GetReference();
+	}
+	if (SquadSelect.UpdateState == none)
+	{
+		SquadSelect.CreatePendingStates();
+	}
+	if (SquadSelect.XComHQ.Squad.Length <= Slot)
+	{
+		SquadSelect.XComHQ.Squad.Length = Slot + 1;
+	}
+	SquadSelect.XComHQ.Squad[Slot] = UnitRef;
+	SquadSelect.StoreGameStateChanges();
+	return '';
 }
 
 /// UIChooseResearch.OnTechTableOption and its confirmations: a running project is paused
@@ -2770,6 +2922,15 @@ static function name EquipItem(const out CoopRequest Request)
 			return 'SlotTaken';
 		}
 	}
+	else if (Request.Values.Length > 0)
+	{
+		// Phase 4: the item taken off was made while the players were apart; named by its kind.
+		PrevItem = ItemInSlotByTemplate(Unit, Slot, name(Request.Values[0]));
+		if (PrevItem == none)
+		{
+			return 'SlotTaken';
+		}
+	}
 	SourceItem = StoredItem(Request.ObjectID, Request.TemplateName);
 	if (SourceItem == none)
 	{
@@ -3164,6 +3325,50 @@ static function name PromoteSoldier(const out CoopRequest Request)
 	return '';
 }
 
+/// The promote button, as X2StrategyGameRulesetDataStructures.PromoteSoldier does it: the next
+/// rank, and for a rookie the class the client's game picked (taken from the class deck as the
+/// game would), so both players see the same class. An ability bought at the new rank comes
+/// as a PromoteSoldier of its own.
+static function name RankUp(const out CoopRequest Request)
+{
+	local XComGameState_HeadquartersXCom XComHQ;
+	local XComGameState_Unit Unit;
+	local XComGameState NewGameState;
+	local name ClassName;
+
+	Unit = CrewSoldier(Request.UnitID);
+	if (Unit == none)
+	{
+		return 'Unknown';
+	}
+	if (Unit.GetRank() >= Request.Index)
+	{
+		// Promoted here already.
+		return '';
+	}
+	if (Unit.IsDead() || Unit.GetRank() + 1 != Request.Index || !Unit.CanRankUpSoldier())
+	{
+		return 'NotAvailable';
+	}
+	NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Soldier Promotion");
+	XComHQ = XComGameState_HeadquartersXCom(NewGameState.ModifyStateObject(class'XComGameState_HeadquartersXCom', GetXComHQ().ObjectID));
+	Unit = XComGameState_Unit(NewGameState.ModifyStateObject(class'XComGameState_Unit', Unit.ObjectID));
+	if (Unit.GetRank() == 0)
+	{
+		XComHQ.SelectNextSoldierClass(Request.TemplateName);
+		ClassName = Request.TemplateName;
+	}
+	Unit.RankUpSoldier(NewGameState, ClassName);
+	if (Unit.GetRank() == 1)
+	{
+		Unit.ApplySquaddieLoadout(NewGameState, XComHQ);
+		Unit.ApplyBestGearLoadout(NewGameState);
+	}
+	`XEVENTMGR.TriggerEvent('PromotionEvent', Unit, Unit, NewGameState);
+	`XCOMGAME.GameRuleset.SubmitGameState(NewGameState);
+	return '';
+}
+
 /// UIArmory_PromotionHero.GetAbilityPointCost, without the screen.
 static function int AbilityPointCost(XComGameState_Unit Unit, int Rank, int Branch)
 {
@@ -3317,6 +3522,16 @@ static function name StartScan(int SiteID)
 	return '';
 }
 
+/// The scan button once more, to stop: the client pressed it while the host's game was scanning (the
+/// client's own button always reads "scan", for time stands still there; XComCoop_Session.
+/// FreezeClientTime tells the two presses apart by the host's clock). Until 05.12.2026 the client
+/// could start a scan and not stop it. Nothing to do when this game is not scanning any more.
+static function name StopScan()
+{
+	StopScanForFlight();
+	return '';
+}
+
 /// XComGameState_GeoscapeEntity.ConfirmSelection, as the client confirmed it (its selection
 /// prompts came up there). Missions stay with the host in this version (phase 4).
 static function name FlyTo(int EntityID)
@@ -3448,6 +3663,151 @@ static function ShowRoomChanges()
 	}
 }
 
+// --- Both: missions alone (phase 4) ----------------------------------------------------------
+//
+// While one player is on a mission, the other's actions are kept as requests and done afterwards
+// on top of the mission's results (Session.KeepQueuedChanges, Session.BuildHostReplay). Two kinds
+// cannot wait: those on a soldier who is on the mission, and those on something made in the
+// meantime, whose object ID means another object in the other campaign.
+
+/// The object IDs a request names, by kind (0 left out).
+static function GetReferencedIDs(const out CoopRequest Request, out array<int> IDs)
+{
+	local array<string> Parts;
+	local int i;
+
+	IDs.Length = 0;
+	if (Request.ObjectID != 0) IDs.AddItem(Request.ObjectID);
+	if (Request.UnitID != 0) IDs.AddItem(Request.UnitID);
+	if (Request.PairUnitID != 0) IDs.AddItem(Request.PairUnitID);
+	if (Request.OldID != 0) IDs.AddItem(Request.OldID);
+	if (Request.CardID != 0) IDs.AddItem(Request.CardID);
+	switch (Request.Kind)
+	{
+	case 'StripGear':
+	case 'ResetEquipment':
+	case 'MoveBuildQueue':
+		for (i = 0; i < Request.Values.Length; i++)
+		{
+			IDs.AddItem(int(Request.Values[i]));
+		}
+		break;
+	case 'BlackMarketSell':
+		for (i = 0; i < Request.Values.Length; i++)
+		{
+			Parts = SplitString(Request.Values[i], ":");
+			if (Parts.Length > 0)
+			{
+				IDs.AddItem(int(Parts[0]));
+			}
+		}
+		break;
+	}
+}
+
+/// Equipment made meanwhile (built in Engineering while the other player was away) has an ID
+/// that means nothing, or another object, in the other campaign. Equipping it was refused
+/// (01.12.2026: grenades built during the host's mission). An item put on or taken off is named
+/// by its kind instead; the other side takes one from its own storage, or finds the one on the
+/// soldier in that slot (EquipItem). Its own copy is there by then: the build that made it is
+/// done again first. Only EquipItem; the rest of what names a new object still cannot wait.
+static function UseTemplatesForNewItems(out CoopRequest Request, int BaseIndex)
+{
+	local XComGameStateHistory History;
+	local XComGameState_Item OldItem;
+
+	if (Request.Kind != 'EquipItem')
+	{
+		return;
+	}
+	History = `XCOMHISTORY;
+	if (Request.ObjectID > 0 && History.GetGameStateForObjectID(Request.ObjectID, eReturnType_Reference, BaseIndex) == none)
+	{
+		// StoredItem: 0 takes one of the kind from storage.
+		Request.ObjectID = 0;
+	}
+	if (Request.OldID > 0 && History.GetGameStateForObjectID(Request.OldID, eReturnType_Reference, BaseIndex) == none)
+	{
+		OldItem = XComGameState_Item(History.GetGameStateForObjectID(Request.OldID));
+		if (OldItem != none)
+		{
+			Request.OldID = 0;
+			Request.Values.Length = 0;
+			Request.Values.AddItem(string(OldItem.GetMyTemplateName()));
+		}
+	}
+}
+
+/// EquipItem with the item taken off named by its kind (UseTemplatesForNewItems): the soldier's
+/// item of that kind in that slot, or none.
+static function XComGameState_Item ItemInSlotByTemplate(XComGameState_Unit Unit, EInventorySlot Slot, name TemplateName)
+{
+	local XComGameState_Item Item;
+	local array<XComGameState_Item> Items;
+
+	Items = Unit.GetAllItemsInSlot(Slot);
+	foreach Items(Item)
+	{
+		if (Item.GetMyTemplateName() == TemplateName)
+		{
+			return Item;
+		}
+	}
+	return none;
+}
+
+/// True if the request names an object that did not exist yet at BaseIndex.
+static function bool ReferencesNewObjects(const out CoopRequest Request, int BaseIndex)
+{
+	local XComGameStateHistory History;
+	local array<int> IDs;
+	local int i;
+
+	History = `XCOMHISTORY;
+	GetReferencedIDs(Request, IDs);
+	for (i = 0; i < IDs.Length; i++)
+	{
+		if (IDs[i] > 0 && History.GetGameStateForObjectID(IDs[i], eReturnType_Reference, BaseIndex) == none)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+/// True if the request is about one of the soldiers on the mission.
+static function bool InvolvesSoldiers(const out CoopRequest Request, const out array<int> Squad)
+{
+	local array<int> IDs;
+	local int i;
+
+	if (Squad.Length == 0)
+	{
+		return false;
+	}
+	GetReferencedIDs(Request, IDs);
+	for (i = 0; i < IDs.Length; i++)
+	{
+		if (Squad.Find(IDs[i]) != INDEX_NONE)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+/// True for the Geoscape requests: they need time to run, and time stands still during a mission.
+static function bool IsGeoscapeRequest(name Kind)
+{
+	return Kind == 'FlyTo' || Kind == 'Scan' || Kind == 'MakeContact' || Kind == 'BuildOutpost';
+}
+
+/// True if the object is a mission site: flying there means starting a mission (phase 4).
+static function bool IsMissionSite(int ObjectID)
+{
+	return XComGameState_MissionSite(`XCOMHISTORY.GetGameStateForObjectID(ObjectID)) != none;
+}
+
 // --- Both: text and wire format ---------------------------------------------------------------
 
 /// For the log and the notices: the kind and what it is about, by name where this campaign has it.
@@ -3464,6 +3824,7 @@ static function string Describe(const out CoopRequest Request)
 	local X2FacilityUpgradeTemplate UpgradeTemplate;
 	local X2SoldierUnlockTemplate UnlockTemplate;
 	local X2ItemTemplate ItemTemplate;
+	local X2SoldierClassTemplate ClassTemplate;
 
 	History = `XCOMHISTORY;
 	switch (Request.Kind)
@@ -3487,9 +3848,16 @@ static function string Describe(const out CoopRequest Request)
 	case 'RecruitSoldier':
 	case 'DismissSoldier':
 		return UnitName(Request.UnitID);
+	case 'SquadSlot':
+		// Into the squad, or out of it.
+		return Request.UnitID != 0 ? ("+ " $ UnitName(Request.UnitID)) : ("- " $ UnitName(Request.OldID));
 	case 'PromoteSoldier':
 		return DescribePromotion(Request);
+	case 'RankUp':
+		ClassTemplate = class'X2SoldierClassTemplateManager'.static.GetSoldierClassTemplateManager().FindSoldierClassTemplate(Request.TemplateName);
+		return UnitName(Request.UnitID) $ " (" $ (ClassTemplate != none ? ClassTemplate.DisplayName : string(Request.TemplateName)) $ ")";
 	case 'Scan':
+		return PlaceName(Request.ObjectID) $ (Request.bFlag ? " (stop)" : "");
 	case 'FlyTo':
 	case 'MakeContact':
 	case 'BuildOutpost':
@@ -3783,6 +4151,7 @@ static function string DoneText(name Kind, string Label)
 	case 'WeaponCustomize': Text = default.strDoneWeaponCustomize; break;
 	case 'UnitCustomize':   Text = default.strDoneUnitCustomize; break;
 	case 'PromoteSoldier':  Text = default.strDonePromoteSoldier; break;
+	case 'RankUp':          Text = default.strDoneRankUp; break;
 	case 'RecruitSoldier':  Text = default.strDoneRecruitSoldier; break;
 	case 'DismissSoldier':  Text = default.strDoneDismissSoldier; break;
 	case 'Scan':            Text = default.strDoneScan; break;
@@ -3793,6 +4162,7 @@ static function string DoneText(name Kind, string Label)
 	case 'ResistanceGood':  Text = default.strDoneResistanceGood; break;
 	case 'CancelProvingGround': Text = default.strDoneCancelProvingGround; break;
 	case 'MoveBuildQueue':  Text = default.strDoneMoveBuildQueue; break;
+	case 'SquadSlot':       Text = default.strDoneSquadSlot; break;
 	default:                return Label;
 	}
 	return Repl(Text, "%WHAT", Label);
@@ -3817,7 +4187,21 @@ static function string ReasonText(name Reason)
 	case 'NotOnGeoscape':   return default.strReasonNotOnGeoscape;
 	case 'HostBusy':        return default.strReasonHostBusy;
 	case 'InFlight':        return default.strReasonInFlight;
+	case 'WaitsForGeoscape':    return default.strReasonWaitsForGeoscape;
+	case 'HostFlewFirst':   return default.strReasonHostFlewFirst;
 	case 'MissionHostOnly': return default.strReasonMissionHostOnly;
+	case 'MissionInProgress':   return default.strReasonMissionInProgress;
+	case 'BothPlayersMission':  return default.strReasonBothPlayersMission;
+	case 'SquadChanged':    return default.strReasonSquadChanged;
+	case 'TryAgain':        return default.strReasonTryAgain;
+	case 'NotDuringMission':    return default.strReasonNotDuringMission;
+	case 'SoldierOnMission':    return default.strReasonSoldierOnMission;
+	case 'MadeMeanwhile':   return default.strReasonMadeMeanwhile;
+	case 'NotConnected':    return default.strReasonNotConnected;
+	case 'SquadSelectClosed':   return default.strReasonSquadSelectClosed;
+	case 'NotYourPlace':    return default.strReasonNotYourPlace;
+	case 'AlreadyInSquad':  return default.strReasonAlreadyInSquad;
+	case 'PlaceChanged':    return default.strReasonPlaceChanged;
 	default:                return default.strReasonUnknown;
 	}
 }

@@ -9,7 +9,8 @@ Dette dokumentet er kilden til sannhet for designet. Alle tall som nevnes her sk
 ## 1. Nettverk
 
 - **Over Steam (P2P)**, hvem som helst av spillerne kan hoste. Ingen Steam-lobby (se fase 1).
-- **Verten regner ut** odds og RNG. Klienten viser bare resultatet.
+- **Verten regner ut** odds og RNG. Klienten viser bare resultatet. Ett unntak (04.12.2026): terningkastet når
+  klientens egen soldat hacker, kommer fra klientens hack-skjerm (se fase 5, «Hacking og plyndring»).
 - Alt skjer **automatisk**, uten godkjenn-knapper.
 - **Kampanjen synkes til begge** etter lagring og etter hvert oppdrag, slik at den andre kan hoste neste gang.
 - **Modliste og versjon sjekkes ved tilkobling.** Avvik gir en tydelig feilmelding, ikke en halvveis synket kampanje.
@@ -39,11 +40,22 @@ Dette dokumentet er kilden til sannhet for designet. Alle tall som nevnes her sk
 
 ## 5. Taktisk co-op
 
-- Starter spillerne oppdraget sammen fra lobbyen, **deles troppen likt**: 4 soldater gir 2 + 2.
+- Starter spillerne oppdraget sammen (valgt på troppvalget av den som starter), **deles troppen likt**: 4 soldater gir 2 + 2.
   Ved oddetall får **den som startet** oppdraget den ekstra soldaten.
+- **Troppen velges sammen** (bestemt 04.12.2026, fase 5 steg 6): oppstillingen på troppvalget deles på midten. Venstre
+  side er vertens, høyre side klientens. Hver spiller velger soldatene og utstyret på sin side, og styrer de soldatene
+  i oppdraget.
 - **Hver spiller eier sine soldater.**
+- **En soldats handling tar bare kameraet og kontrollen fra spilleren som styrer den** (bestemt 04.12.2026). Den
+  andre spilleren ser soldaten flytte seg og skyte på kartet, men beholder kameraet sitt og styrer videre. Det
+  fienden gjør, en pod som våkner og overwatch-skudd vises hos begge.
+- **Hacking og plyndring hører til spilleren som eier soldaten** (bestemt 04.12.2026): hack-skjermen åpner bare hos
+  den spilleren, som velger belønning. Vinduet som viser hva en soldat plukket opp, åpner bare hos eieren.
+- **En soldat under fiendens tankekontroll** styres av ingen av spillerne til den er fri igjen. **En fiende XCOM tar
+  kontroll over**, styres av spilleren som eier soldaten som tok den (bestemt 04.12.2026).
 - **Felles XCOM-tur.** Turen slutter når alle soldater er ferdige, eller når begge har trykket *Avslutt tur*.
 - **Handlinger behandles i den rekkefølgen de kommer inn** hos verten.
+- **Oppdraget kjører alltid i vertens spill**, også når klienten valgte det og troppen (bestemt 02.12.2026, fase 5 steg 4).
 
 ## 6. Bli med underveis (join in progress)
 
@@ -73,6 +85,7 @@ Dette dokumentet er kilden til sannhet for designet. Alle tall som nevnes her sk
 - **Pinger** kommer senere.
 - **Angrep på Avenger og siste oppdrag krever begge spillerne fra start.**
   Gjelder `MissionSource_AvengerDefense`, `MissionSource_ChosenAvengerAssault` og `MissionSource_Final`.
+  Verten starter dem, og de spilles alltid sammen når den andre er med i kampanjen (fase 5 steg 4).
 
 ## 8. Åpne spørsmål
 
@@ -229,7 +242,8 @@ Verten sender, klienten speiler.
   - Klienten må ta initiativet: et mislykket forsøk sender spillet til hovedmenyen, og hos verten ville det kostet
     Avengeren. Derfor prøver ikke klienten på nytt av seg selv.
   - Laster verten en annen lagring mens klienten ser på, sendes hele kampanjen på nytt som før.
-  Klienten kan ikke åpne troppvalget, for et oppdrag hos klienten ville laste et nytt kart og ikke kunne angres.
+  Klienten kan ikke åpne troppvalget, for et oppdrag hos klienten ville laste et nytt kart og ikke kunne angres. I fase 4
+  leder klienten et oppdrag den har valgt og verten har godtatt; se fase 4.
 - Testet 27.11.2026 mellom to PC-er over Hamachi. Kampanjen kom fram uendret, forbindelsen overlevde at klienten lastet
   Avengeren, og speilingen virket. Rettet etter testen (se [docs/KARTLEGGING-NETTVERK.md](docs/KARTLEGGING-NETTVERK.md)):
   - Klienten krasjet i `FinishLoadGame` hvis den hadde lastet en lagring tidligere i samme økt.
@@ -309,6 +323,9 @@ spillets egen fletting krasjet verten (steg 1).
 - **Uten blink.** Klienten beholder sin egen versjon til vertens kommer (`bClientKeepsSentActions`). Nekter verten, angres
   den med en gang, og klienten får grunnen. Kommer ingenting innen `ClientActionHoldSeconds`, angres den med en melding.
   Sender verten en oppdatering før den har fått forespørselen, blinker endringen bort til neste oppdatering.
+- **Rom som blinket (02.12.2026):** vertens oppdatering for én forespørsel tok bort klientens versjon av den neste, og
+  rommet byttet kart frem og tilbake. Nå byttes ikke romkartene mens en forespørsel er på vei (`RequestOnItsWay`,
+  `ClientActionHoldSeconds`). Testet samme kveld med 165206Z: blinker ikke lenger.
 - **Konflikter** (fra kapittel 3): ressurser og rom går til den som kom først, for verten sjekker mot sin egen kampanje
   når forespørselen kommer. En soldat som redigeres, får en myk lås, så den andre ser at den er i bruk (steg 4).
 - **Tid og flyging** (fra kapittel 2): bare verten kjører tiden. Trykker klienten scan eller velger et mål for
@@ -385,11 +402,12 @@ Steg:
      spillets kode. Bare start sendes: klientens spill stopper scanningen selv når en popup åpner seg på jordkloden
      (`XGGeoscape.Pause`), og da ville vertens tid stoppet også. Stopp gjør verten.
    - Flyging («Set Pending Point Of Travel»): verten kaller `ConfirmSelection` på målet, som klienten bekreftet.
-     Klientens egen flytur angres uten melding; vertens vises med flyene. Oppdrag er fortsatt vertens (fase 4).
+     Klientens egen flytur angres uten melding; vertens vises med flyene. Et oppdrag klienten velger, leder klienten selv
+     (fase 4).
    - Kontakt med en region og radiomast («Initiate Making Contact», «Initiate Building Outpost»): verten kaller
      regionens egen knapp-funksjon, som også flyr dit.
    - Scan og flyging krever at verten har jordkloden åpen uten noe oppå, for tiden går bare der. Ellers nektes det med
-     grunnen. Verten stopper sin egen scan før den flyr for klienten.
+     grunnen (fra 02.12.2026 venter det i stedet, se under). Verten stopper sin egen scan før den flyr for klienten.
    - Popup-knapper som bestemmer noe, virker hos begge: klienten har samme knappefunksjon som verten (fase 2), og det
      knappen gjør (fly dit, forske, bemanne) går nå som forespørsler. Popup-er som bare er et spørsmål til den som
      klikket hos verten (kontakt, radiomast, scan forbi et oppdrag med tidsfrist, start av oppdrag i det skjulte),
@@ -400,12 +418,949 @@ Steg:
   blir ferdig med en gang), viste den igjen når vertens popup kom. Popup-er som en forespørsel fra klienten setter i gang
   hos verten, sendes ikke tilbake: de som vises med en gang (mens verten gjør forespørselen), og de som legges i køen
   da (kjent igjen på nøkler og verdier når de vises). Typene i `ClientHostOnlyAlerts` sendes alltid.
+- Testet 01.12.2026 over Hamachi (runde E, kompisen vert): forskning, rom, Engineering, bemanning, rydding, rekruttering,
+  avskjed, utstyr, tilpasning, flyging og Black Market kom fram hos verten. Rettet etter testen (bygget, ikke testet):
+  - Forfremmelse: Promote-knappen i Armory lager også «Soldier Promotion», men som et nytt rang-opprykk, for en rookie med
+    klassen klientens spill valgte. Det ble sendt som et valg av evne, og verten nektet (soldaten var rookie der), så
+    klientens forfremmelse ble stående midt i animasjonen. Nå er opprykket en egen forespørsel (`RankUp`) med klassen, og
+    verten gjør det som spillet (`X2StrategyGameRulesetDataStructures.PromoteSoldier`, klassen tatt fra klassekortstokken).
+  - Soldaten tegnes på nytt i alle Armory-skjermene når den ser annerledes ut, og bare da (`UnitLookSignature`): ikke
+    lenger T-pose når vertens versjon er lik klientens, og våpenbytte vises også utenfor loadout.
+  - Tilpasning: endrer den andre spilleren samme soldat, fortsetter tilpasningen med den nyeste versjonen og viser den med
+    en gang, og den gamle lagres ikke over den (`RefreshCustomizeScreen`).
+  - Lagerlistene under en popup tegnes på nytt også (vertens lager etter klientens kjøp på Black Market).
+  - Mens vertens Avenger flyr, er klientens jordklode i flymodus som vertens, med ikonene skjult (`SyncFlightUI`).
+    Prosjektene står på pause under flyturen (spillet setter sluttdatoen til år 9999), så listen viste tusenvis av timer
+    hos klienten inne i Avengeren. Nå viser den tiden de hadde igjen da Avengeren lettet (`HoldPausedProjects`).
+  - Soldater på den andres oppdrag står som «ON MISSION», grå, i soldatlistene (Highlanders `OverridePersonnelStatus`).
+  - Å fly fra klienten krever fortsatt at verten står på jordkloden: tiden og flyturene går bare der.
+- Andre økt 01.12.2026 (bygg 205902Z): scan fra klienten virket, «ON MISSION» vises, og flymodusen ble ikke nevnt som
+  feil. Forskningstiden viste fortsatt millioner av dager mens vertens Avenger fløy. `HoldPausedProjects` rettet tiden,
+  men først på vaktens timer, etter at listene alt var tegnet med pausen (år 9999), og de ble ikke tegnet på nytt. Rettet
+  (bygget 213458Z): den kjører før tegningen etter hver oppdatering, og ber om ny tegning når den holder et nytt prosjekt.
+  Testet 02.12.2026 (bygg 153458Z): ikke lenger millioner av timer.
+- Samme grunn for et nektet eller angret ønske vises høyst hvert `ClientUndoNoticeSeconds` (`ShouldShowReason`): fire
+  forsøk på å fly på fem sekunder ga fire meldinger. Loggen har alle.
+- **Flyturen venter på vertens jordklode** (bestemt og bygget 02.12.2026, bygg 145342Z; testet samme dag med 153458Z:
+  flyturen sto til verten gikk ut på jordkloden, så lettet den). Før ble flyging,
+  scan, kontakt og radiomast fra klienten nektet når verten sto inne i Avengeren («kan fortsatt ikke fly hvis han ikke
+  er på kartet»). En flytur kan ikke gå i bakgrunnen hos verten: tiden går bare på jordkloden, og spillet flytter
+  kameraet dit når Avengeren letter (`XComGameState_HeadquartersXCom.OnTakeOff`, `UIFocusOnEntity`). Nå:
+  - Nekter verten bare fordi den ikke er på jordkloden eller har noe åpent der (`NotOnGeoscape`, `HostBusy`), holder
+    verten på forespørselen (`WaitForGeoscape`) og svarer «venter» (`WaitsForGeoscape`). Klientens egen versjon angres
+    uten advarsel.
+  - Begge får et banner én gang og en linje øverst mens den venter. Et nytt valg fra klienten tar plassen; samme sted
+    to ganger gir ikke nytt banner.
+  - Når verten har vært på jordkloden uten noe oppå og med tiden i gang i `GeoscapeWaitSettleSeconds`, gjør verten
+    forespørselen (`WatchGeoscapeWait`) og svarer på nytt. Fra Avengeren er kartet åpent før kameraet er nede, og tiden
+    starter først etter det, sammen med jordklodens egne popup-er (`StrategyMap_TriggerGeoscapeEntryEvent`). Flyturen
+    vises hos klienten med speilingen, som før.
+  - Flyr verten et annet sted først, er den av (`HostFlewFirst`), ellers ville den tatt Avengeren videre rett etter
+    landing. Velger klienten et oppdrag, eller går en av dem ut av kampanjen, er den også av.
+  - Klokka er felles: står verten inne i Avengeren, står tiden for begge, og flyturen venter til han går ut.
+    Oppdrag trenger ikke vertens jordklode: klienten kan lede et oppdrag mens verten er inne i Avengeren (fase 4),
+    for klientens egen klokke går fra troppvalget.
+  - Innstillinger: `bGeoscapeRequestsWait`, `GeoscapeWaitSettleSeconds`. Protokoll 10.
 
 ### Fase 4: Oppdrag alene
-Frys tid, lås soldater, additiv fletting av resultatet.
+Frys tid, lås soldater, additiv fletting av resultatet. Bygget 01.12.2026. Vertens oppdrag ble testet to ganger samme
+kveld: første gang virket REJOIN bare med en omvei, andre gang ble klienten med igjen av seg selv (se «Forbindelsen» og
+«Andre økt»). Klientens oppdrag er ikke testet.
+
+Den additive flettingen gjøres med forespørslene fra fase 3, ikke ved å flette tilstander: kampanjen til den som spilte
+oppdraget, blir grunnlaget, og det den andre gjorde imens, gjøres på nytt oppå den som forespørsler. Spillet regner selv
+ut alt oppdraget fører med seg (belønninger, sår, forfremmelser, Chosen, regioner). Det den andre gjorde, legges til,
+og verten avgjør hver handling mot kampanjen slik den er etter oppdraget (først til mølla). Objekter som ble laget på den
+ene siden imens, har ID-er som betyr noe annet på den andre. En handling på et slikt objekt kan derfor ikke føres over
+(`ReferencesNewObjects`), og det samme gjelder handlinger på oppdragets soldater og på jordkloden.
+
+- **Verten tar et oppdrag.** Forbindelsen lukkes som før (fase 2), og verten sender troppen (`XComCoopHostMission`).
+  Klienten blir på Avengeren og kan fortsette: det spilleren gjør, blir stående hos klienten og samles som forespørsler
+  (`KeepQueuedChanges`). Flyging og scan (tiden står), oppdragets soldater og ting laget imens angres med en melding.
+  Når klienten blir med igjen (REJOIN), går forespørslene først (`FlushQueuedRequests`, så `XComCoopQueueDone`), verten
+  gjør dem på kampanjen med oppdragets resultater, og så sender verten hele kampanjen. Det verten nektet, får klienten
+  vite når kampanjen er lastet.
+- **Klienten tar et oppdrag.** Velger klienten et oppdrag på jordkloden (UIMission sin Launch setter Skyrangerens mål, og
+  troppvalget åpner seg), spør klienten verten (`XComCoopMissionAsk`, med historikkindeksen den bygger på). Verten sier
+  ja hvis ingen andre oppdrag er i gang, oppdraget finnes, det ikke krever begge spillerne (kapittel 7), og ingen
+  oppdatering er på vei til klienten. Da stopper speilingen, tiden står stille hos verten, og troppvalget er sperret der.
+  - Fra da av er klientens kampanje dens egen: troppvalg, Skyrangerens flytur (tiden går hos klienten), oppdraget og
+    rapporten etterpå skjer hos klienten. Går klienten ut av troppvalget, er oppdraget av, og alt hos klienten angres.
+  - Ved oppskyting sender klienten troppen (`XComCoopMissionStarted`) og lukker forbindelsen. Verten lytter igjen og viser
+    en linje øverst; soldatene på oppdraget er låst (en linje når verten har en av dem åpen).
+  - Tilbake på Avengeren lagrer klienten (autolagring, hvis den er slått på), kobler til verten og sier fra
+    (`XComCoopMissionDone`). Verten leser først sine egne handlinger siden indeksen klienten bygde på (`BuildHostReplay`),
+    for kampanjen den tar imot, erstatter vertens. Så sender klienten hele kampanjen (`XComCoopSendCampaign`), verten
+    lukker forbindelsen, laster Avengeren med klientens kampanje, gjør sine egne handlinger på nytt, lagrer og lytter.
+    Klienten trykker REJOIN og får kampanjen tilbake; det den gjorde imens, går først, som over.
+  - Feiler tilkoblingen etter oppdraget, blir klienten på Avengeren med REJOIN. Kastes spillet til hovedmenyen, ligger
+    resultatene i autolagringen; da kan klienten være vert med den. Kommer ikke kampanjen fram innen
+    `CampaignTransferTimeoutSeconds`, gir begge opp med en melding.
+- **Ett oppdrag om gangen:** troppvalget lukkes med en melding hos den som ikke leder oppdraget.
+- **Verten mens klienten leder:** tiden står stille hos verten (`PreventGeoscapeTick`), og da flytter jordkloden ingen
+  fly. En flytur verten startet selv, også til et oppdrag, ble derfor stående i flymodus til klienten var tilbake. Nå
+  angres den med en melding, som klientens egne flyturer (`GuardHostGeoscape`), og en scan går tilbake til vanlig tid.
+  Flyr Avengeren når klienten spør, sier verten nei (`InFlight`). Lagt til 01.12.2026, før testen.
+- **Usikkert til det er testet:** at verten tar imot en hel historikk mens strategidelen går (spillet legger den rett i
+  den levende historikken), og at verten laster Avengeren med den.
+- **Forbindelsen (testet 01.12.2026):** etter vertens oppdrag ble klienten aldri med igjen. Spillet meldte den lukkede
+  forbindelsen hvert bilde i sju minutter, og REJOIN vises bare uten forbindelse. Konsollkommandoen `CoopNetDisconnect` tok
+  den bort, og da virket REJOIN: verten gjorde klientens 15 endringer, og klienten fikk oppdragets resultater. Etterpå
+  røk forbindelsen to ganger, ca. 20 s etter siste ord, mens et vindu lå i bakgrunnen (spillets `ConnectionTimeout` er
+  20 s), og klienten havnet i hovedmenyen. Hvilken side som tiet, viser ikke klientens logg. Rettet (bygget, ikke testet):
+  - Klienten tar ned den lukkede forbindelsen selv når verten drar (`ClearClosedConnection`, fra en timer).
+  - Mens verten er borte, prøver klienten å koble til igjen hvert `RejoinRetrySeconds` uten å forlate Avengeren
+    (`AutoRejoin`, `QuietConnect`). Når verten svarer, går det som med REJOIN. REJOIN fungerer fortsatt.
+  - Ryker forbindelsen mens klienten ser på, blir den på Avengeren, beholder det spilleren gjør som under vertens
+    oppdrag, og kobler til igjen selv (`EnterLostConnection`). Verten sender kampanjen på nytt som før. Går en spiller med
+    vilje (LEAVE), sier den farvel (`XComCoopBye`), og da går klienten til hovedmenyen som før.
+  - Livstegn begge veier hvert `HeartbeatIntervalSeconds` (`XComCoopPing`). Loggen sier når den andre har tiet i
+    `HeartbeatSilenceLogSeconds`, og om vinduet hadde fokus. Modens tidtakere går også i pausemenyen (`bAlwaysTick`).
+  - Spillets nettdriver gir opp en forbindelse etter 60 s uten noe (`ConnectionTimeout` i modens `XComEngine.ini`).
+  - **Brudd hvert halve minutt (02.12.2026, kveld):** forbindelsen ble lukket 2–10 s etter vertens oppdateringer, 15–45 s
+    etter hver tilkobling, mest mens tiden gikk eller Avengeren fløy hos verten. Pingen over Hamachi var 14 ms, og
+    klienten hørte fra verten hele tiden. Med `XCom_Net` på i loggen: lukket 20 ms etter at `XComCoopMirror` kom, mens
+    vertens oppdatering var på vei. Første forklaring: spillet tillater 10 000 byte/s per forbindelse over internett
+    (`ConfiguredInternetSpeed`, `MaxInternetClientRate`), og Hamachi regnes som internett. Derfor 200 000 byte/s i
+    modens `XComEngine.ini` (begge sider), klokken hvert 0,5 s (`MirrorClockSeconds`) og flyene hvert 0,25 s
+    (`MirrorMoverSeconds`); klienten jevner ut mellom dem (`ClientClockLeadSeconds`, `MoverInterpDelaySeconds`). Med
+    165206Z holdt den første forbindelsen i 142 s, også mens Avengeren fløy, til verten tok et oppdrag. Det ble stående.
+  - **Egentlig grunn: fremmede forbindelser hos verten (funnet 02.12.2026 kl. 18.15, i klientens logger).** Neste økt
+    røk forbindelsen igjen, også når ingen gjorde noe. Tidene mellom bruddene var faste: uten trafikk 60,93 s fra ett
+    brudd til det neste, seks ganger på rad i én logg (17.36–17.43), og det samme i tre andre. Med klokke, flyging
+    eller oppdateringer kom bruddet før (16–45 s). Det er spillets 60 s for en forbindelse som ikke hører noe
+    (`InitialConnectTimeout` i spillets `DefaultEngine.ini`), pluss 0,5 s til klienten tar ned sin lukkede forbindelse
+    og 0,5 s til verten starter tjeneren på nytt. Lest fra klientens side (vertens logg manglet):
+    - Spillets tjener tar enhver pakke fra en ukjent adresse for en ny forbindelse, og nettverksmanageren melder den
+      som godtatt og senere lukket, akkurat som den andre spillerens. Hver forbindelse fra klienten har sin egen port.
+    - Verten tok hver lukket forbindelse for at klienten hadde gått, og startet tjeneren på nytt. Det lukker også den
+      ekte forbindelsen. Klientens gamle forbindelse sender videre i et halvt sekund, til den nye tjeneren, som tar
+      det for en ny forbindelse. Ingen svarer på den. Den dør etter 60 s, eller før når meldinger ingen kvitterer
+      for hoper seg opp på den, og verten starter tjeneren på nytt igjen. Derfor en fast rytme, og fortere jo mer
+      verten sendte. Færre klokke- og flymeldinger gjorde bare at den fremmede forbindelsen levde lenger.
+    - Rettet på vertssiden (bygg 173508Z, ikke testet): er en annen forbindelse fortsatt åpen når en lukkes, venter
+      verten på et ord fra klienten (`StartClosedReview`). Kommer det, var den lukkede en fremmed, og ingenting skjer
+      (`EndClosedReview`). Kommer ingenting på `ClosedConnectionReviewSeconds` (eller `CampaignTransferTimeoutSeconds`
+      mens klienten laster), var det klientens (`WatchHostConnections`, `HostPlayerLeft`). En forbindelse som lukkes før
+      noen har sagt hvem de er, rører ikke et oppdrag klienten er på. Samme melding om lukking innen ett livstegn
+      teller én gang.
+    - Testet 02.12.2026 kl. 18.39–18.45 med 173508Z hos begge: forbindelsen holdt i 304 s, også uten trafikk (før: ca.
+      45 s, og så hvert 61. sekund). Rytmen er borte. Ett brudd gjensto: 11,5 s etter at verten begynte å fly, 2 s
+      etter den fjerde oppdateringen under flyturen. Klientens kvitteringer kom fram til verten helt til da, så det
+      var ikke ventingen over som slo feil. Grunnen er ikke funnet; vertens logg trengs. Samme type brudd som den
+      første i økten 17.45 (30 ms etter `XComCoopMirror`, mens klokke og fly gikk ti ganger i sekundet).
+    - **Utløseren: en kommando som er for stor (funnet 02.12.2026 kl. 19.05, da brukeren var vert og vertens logg lå
+      her).** Spillet sender en fjernkommando som én «bunch», og den må få plass i én nettverkspakke. Er parametrene
+      for store, skriver spillet `Error: XCom channel bunch overflowed` og lukker forbindelsen. I oppdraget skjedde
+      det ti ganger på seks minutter, hver gang rett etter `popup UIWorldMessage/None queued`: spillet viser sine
+      flytende meldinger i et oppdrag gjennom samme krok som popupene på Avengeren (`DisplayQueuedDynamicPopup`),
+      blant annet når en evne gir evnepoeng, og verten sendte dem videre. Popup-formatet er romslig (hver egenskap
+      har navn, tall, tekst og tre vektortall som tekst), så en popup med noen få egenskaper blir større enn en
+      pakke. 397 byte går gjennom (kompatibilitetsdataene med 8 mods). Det samme forklarer bruddene på Avengeren
+      hele kvelden: varsler med ansatte eller bytte i (et ryddet rom, en ferdig scan) er store. Ikke bekreftet i en
+      vertslogg fra Avengeren ennå; loggen sier nå fra når en kommando deles.
+      - Etter lukkingen kom neste pakke fra klienten inn som en ny forbindelse hos verten (samme adresse), og
+        klientens meldinger kom ikke fram på den. Ventingen over ga da 11 s uten kontakt før verten lyttet på nytt.
+      - Rettet (bygg 185733Z, protokoll 12, ikke testet): alt moden sender, går gjennom `SendCommand`. En
+        kommando med mer enn `MaxCommandBytes` parametre sendes i deler (`XComCoopPart`) og settes sammen hos
+        mottakeren (`HandlePart`). Verten sender ikke popuper i et oppdrag (`OnPopupShown`). Lukker spillet
+        likevel forbindelsen mens moden sender, står kommandoen og størrelsen i loggen, og verten lytter på nytt
+        med en gang i stedet for å vente.
+    - Hvorfor det begynte 02.12: feilen hos verten er fra 26.11, og klokke- og flymeldingene fra 22.11. Nytt 01.12
+      om kvelden var at klienten kobler til igjen av seg selv. Før endte et brudd i hovedmenyen; nå ble ett brudd til
+      en sløyfe med nytt brudd hvert minutt. WATCH-testene 02.12 krasjet klientens spill flere ganger mens det var
+      tilkoblet, og verten ble stående i sitt spill. 01.12 om kvelden røk aldri forbindelsen, så sløyfen startet ikke.
+  - Kobler klienten til igjen før verten har merket at den gamle forbindelsen er død, svarte ikke verten på
+    versjonssjekken, og klienten prøvde igjen senere (`CompatAnswerTimeoutSeconds`). Fra 02.12.2026 tar verten
+    versjonssjekken som tegn på at klienten er tilbake på en ny forbindelse, og begynner på nytt med den uten å starte
+    tjeneren (`HostClientReconnected`). Klienten sender den én gang per forbindelse.
+- **Andre økt 01.12.2026 (bygg 205902Z, kompisen vert):** forbindelsen holdt hele økten, også når klienten tabbet ut i
+  opptil 26 s. Under vertens oppdrag prøvde klienten å koble til hvert 15. sekund i sju minutter, og ble med av seg selv
+  da verten var tilbake: verten gjorde alle 15 endringene, og kampanjen kom. Soldatene på oppdraget sto som «ON MISSION».
+  - Feil: hver bygging, forskning og Proving Ground-prosjekt mens verten var borte, ga «ONLY THE HOST CAN CHANGE THIS»,
+    selv om handlingen ble holdt. Å bygge noe regner også ut bemanningen av alle prosjektene på nytt i en egen tilstand
+    («Handle PowerState/Staffing Change»), og `KeepQueuedChanges` tok den for en handling bare verten kan gjøre. Spilleren
+    trodde byggingen var angret og bygde samme granat seks ganger. Rettet (bygget 213458Z, ikke testet): det en handling
+    setter i gang i samme øyeblikk, hører til den, som på den tilkoblede veien. `BuildHostReplay` (vertens egne handlinger
+    mens klienten leder) teller det som kommer innen `RequestFollowUpFrames` tilstander etter en handling, som en del av
+    den, i stedet for som tapt.
+  - Utstyr bygget mens verten var borte, kunne ikke settes på en soldat («made while … was away»): gjenstanden har en
+    ID som betyr noe annet hos verten. Rettet (bygget, ikke testet): forespørselen navngir den med typen
+    (`UseTemplatesForNewItems`), og verten tar sin egen fra lageret. Byggingen gjøres først, så den er der. Et slikt
+    utstyr som tas av igjen, navngis med typen også, og verten finner det i samme plass på soldaten. Protokoll 9.
+  - En flytur klienten valgte mens verten var borte, ga to meldinger: grunnen («time stands still …») og «ONLY THE HOST
+    CAN CHANGE THIS» når jordkloden gikk ut av flymodus (`ResetClientFlightUI`). Nå bare grunnen.
+  - Lasteskjermen når kampanjen kommer tilbake: verten sender hele kampanjen etter oppdraget, og klienten må laste
+    Avengeren på nytt (ca. 2 s) for å vise den. Uten lasteskjerm må bare det nye sendes og legges til i klientens
+    historikk mens Avengeren står. Spillets nettverkskode holder rede på hva hver tilkobling har fått
+    (`ConnectionInfo.CurrentSendHistoryIndex`, `HistoryMirror`), og en ny tilkobling starter på null. Ikke forsøkt.
+- **Ønsker etter testen 01.12.2026:**
+  - **At tiden går hos den som blir igjen** mens den andre er på oppdrag, så den kan scanne, fly og hente ting.
+    Bestemt 02.12.2026: venter til etter fase 5. Kapittel 4 sier at tiden står. To kampanjer der tiden har gått hver for
+    seg, kan ikke flettes med forespørsler: tiden lager tilfeldige hendelser (nye oppdrag, steder, Dark Events) som ikke
+    blir like når de gjøres på nytt, og begge spillene lager nye objekter med de samme ID-ene.
+  - **Hvert sitt oppdrag samtidig** (spurt 02.12.2026): hører til punktet over og venter også til etter fase 5. Det er
+    én Avenger og én Skyranger, og kapittel 4 sier ett oppdrag om gangen. To oppdrag samtidig gir to kampanjer med hvert
+    sitt resultat, og et oppdragsresultat (belønninger, sår, forfremmelser, Chosen, regioner) kan ikke gjøres på nytt som
+    forespørsler. Fase 5 fjerner ventingen på en annen måte: begge spiller samme oppdrag, og i fase 6 kan den som venter,
+    bli med underveis som forsterkning. Til da går det på omgang: den ene på oppdrag, den andre i basen.
+    - Mulig vei senere, ikke prøvd: det andre oppdraget sender selve resultatet (seier, drap, XP, sår, døde, bytte), og
+      vertens spill legger det inn slik spillet gjør etter et oppdrag. Spillets testfunksjon `SimCombat`
+      (`X2StrategyGame_SimCombat`: `ProcessMission`, `SquadTacticalToStrategyTransfer`) gjør det uten kamp, med
+      tilfeldige tall. Det WotC legger til (Chosen, bånd, vilje, traumer, fangede soldater) og historieoppdrag må tas for
+      seg. Tiden som går under den andres Skyranger-flytur, kan ikke tas med (punktet over).
+  - **At klienten kan fly og scanne når verten står inne i Avengeren:** bestemt 02.12.2026 som en flytur som venter på
+    vertens jordklode. Bygget, se fase 3, «Flyturen venter på vertens jordklode».
+  - **Ingen lasteskjerm når kampanjen kommer tilbake.** Ikke bestemt. Den som spilte oppdraget, får alltid spillets
+    vanlige lasteskjerm fra oppdraget til Avengeren, også alene. Lasteskjermene som kan fjernes, er hos den som ble
+    igjen: klienten etter vertens oppdrag, og ved klientens oppdrag både verten (tar over klientens kampanje) og klienten
+    etterpå (REJOIN gir hele kampanjen på nytt). Veien: bare det nye sendes (`SendPartialHistory`), og klienten tar bort
+    sine egne tilstander først (`ObliterateGameStatesFromHistory`, som speilingen gjør). Usikkert: oppdragets mange
+    taktiske tilstander kommer da inn mens strategidelen går, og spillets nettverkskode starter på null for hver ny
+    tilkobling. Hele kampanjen må kunne sendes som før hvis det ikke virker.
+- Innstillinger i `XComCoop.ini`: `bClientMayStartMissions`, `bClientActsWhileHostAway`, `bFreezeTimeDuringClientMission`,
+  `bAutosaveAfterClientMission`, `MissionAskTimeoutSeconds`, `QueuedRequestsWaitSeconds`, `RequestFollowUpFrames`,
+  `CampaignTransferTimeoutSeconds`, `HeartbeatIntervalSeconds`, `HeartbeatSilenceLogSeconds`, `bClientRejoinsByItself`,
+  `RejoinRetrySeconds`, `RejoinConnectAttempts`, `CompatAnswerTimeoutSeconds`. Protokoll 11.
 
 ### Fase 5: Taktisk co-op
-Deling av troppen, eierskap til soldater, felles tur, handlingskø hos verten.
+Deling av troppen, eierskap til soldater, felles tur, handlingskø hos verten. Startet 02.12.2026.
+
+Verten spiller oppdraget med spillets vanlige regler for én spiller (Highlander, AI, kismet, mål). Klientens spill er et
+vindu inn i vertens oppdrag, og etter hvert en fjernkontroll for egne soldater. Verten regner ut alt (kapittel 1).
+Spillets egen flerspiller er forbilde, men der regner den som har turen, og det er ingen AI.
+
+Grunnlaget i spillets kode (kartlagt 02.12.2026):
+- Moden kan ikke ha sin egen spilltype: `XComGameInfo.SetGameType` overser et `?game=` den ikke kjenner, og velger
+  `XComTacticalGame` for alle oppdragskart (funnet i testen 02.12.2026).
+- En historikk midt i et oppdrag lastes som en lagret kamp: uten starttilstand øverst går `XComTacticalGRI.InitBattle`
+  til `LoadGame`, og `LoadTacticalGame` bygger kartet fra kampdataene og setter alt til nyeste ramme. Til slutt spør
+  Highlander modene (`OnLoadedSavedGameToTactical`), og så går regelsettet til `PerformingReplay` hvis en avspilling
+  er i gang (`GetNextTurnPhase`).
+- `PerformingReplay` kjører ingen turer og ingen AI. Flerspillerens avspilling (`XComMPReplayMgr`, `PlayingReplay`)
+  viser nye rammer etter hvert som de kommer over nettet (`XComReplayMgr.StepReplayForward`: verdensdata, synlighet,
+  visning). Det er det klienten trenger for å se vertens handlinger.
+- Overgangskartet (`CIN_Loading_Interior`, Skyrangeren mellom Avengeren og et oppdrag) starter ingen kamp
+  (`bDropshipLaunch`). Hovedmenyen bryter alle forbindelser når den åpner (`UIShell.OnInit`).
+- Hovedmenyens `XComShellGRI` arver `XComTacticalGRI`. `XComCoop_Util.IsInTactical` holder derfor hovedmenyen utenfor
+  (feil til 165206Z: `CoopCompatInfo` sa «on a mission» i hovedmenyen).
+- Kontekster som kommer over nettet, går rett til vertens regelsett (`XComGameStateNetworkManager.SubmitContextToRuleset`).
+- `XComTacticalGame` kan kalle `StartMatch` to ganger når verden ikke er «standalone», altså når en forbindelse er
+  åpen (`PendingMatch.Tick`). Kan være grunnen til at vertens oppdrag hang 27.11.2026 med tjeneren oppe.
+
+Plan (steg 1–5 er bygget 02.12.2026, bygg 224314Z, protokoll 13, og prøvd sammen 03.12.2026: oppdrag sammen virket;
+steg 6, rettingene etter testen, «eget kamera per spiller», «hacking og plyndring», «slutten av et oppdrag» og
+«meldt av en spiller på Workshop» er bygget 04.12.2026 og 05.12.2026, bygg 203901Z, protokoll 15, og prøvd sammen
+05.12.2026: troppvalg sammen, to oppdrag (ett tapt, ett vunnet), og veien hjem virket; rettingene etter de to
+øktene er bygg 222051Z, der klientens del ikke er testet, se «Testen 05.12.2026» under steg 5; Skyrangeren og
+etterrapporten hos klienten er bygg 225610Z, ikke bekreftet, se «Skyrangeren og etterrapporten» samme sted; rettingene
+etter testene 06.12.2026 er bygg 154730Z, ikke testet, se «Testen 06.12.2026» og «Andre økt 06.12.2026»):
+1. **Klienten ser på vertens oppdrag.** Bygget 02.12.2026, se under. Å laste oppdraget og se oppdateringene virket i
+   testen; å komme tilbake til Avengeren er ikke prøvd (se «Slutten av et oppdrag» under steg 5).
+2. **Klienten styrer sine soldater.** Troppen deles, klienten kan bare velge sine. Når klienten bruker en evne, går valget
+   (evne, mål, sti) til verten, som sjekker at soldaten er klientens og at det er XCOMs tur, og gjør det. Resultatet
+   kommer med speilingen. Bygget, ikke testet.
+3. **Felles tur.** XCOMs tur slutter når alle soldatene er ferdige, eller når begge har trykket Avslutt tur. Verten gjør
+   handlingene i den rekkefølgen de kommer. Bygget, ikke testet.
+4. **Starte sammen fra troppvalget.** Den som starter, velger sammen eller alene. Sammen: troppen deles likt (ekstra
+   soldat til den som startet), og begge går inn i oppdraget. Da kan også oppdragene som krever begge (kapittel 7),
+   startes. Bygget, ikke testet.
+5. **Tilbake til Avengeren sammen.** Etter oppdraget får klienten kampanjen med resultatene, som etter vertens oppdrag
+   i fase 4. Bygget, ikke testet.
+6. **Troppen velges sammen.** Når verten åpner troppvalget for et oppdrag for begge, får klienten sin egen kopi av
+   skjermen. Hver spiller fyller og utstyrer sin side av oppstillingen. Bygget 04.12.2026, ikke testet.
+
+**Test 03.12.2026 (bygg 224314Z hos begge, brukeren vert, kompisen klient over Hamachi):** to oppdrag startet sammen
+fra vertens troppvalg. Troppen ble delt 2 + 2, klienten lastet oppdraget av seg selv (ca. 7 s i det første), ordrene
+kom fram og ble utført (flytting, granat, skudd, overwatch), og END TURN fra klienten kom fram. Ingen av oppdragene
+ble spilt ferdig. Funnet, og rettet 04.12.2026 (bygget, ikke testet):
+- **Tankekontroll:** en av klientens soldater kom under fiendens tankekontroll. Klienten kunne fortsatt velge den og
+  sikte, men bare på sine egne, og verten nektet skuddet («NotYourTurn», to ganger i vertens logg). Spillets egen sjekk for om en
+  soldat kan handle (`UnitHasActionsAvailable`) spør ikke hvilken side den er på. Nå regnes en soldat bare som
+  spillerens når den lever, er i spill og er på XCOMs side (`IsOnXComSide`): den velges ikke, får ikke ordre, og står
+  som «(mind-controlled)» på panelet. Verten svarer `NotUnderCommand`, og avslagene vises med ord i stedet for koden.
+  En fiende XCOM tar kontroll over (`X2Effect_MindControl`: Domination, en hacket robot), går til spilleren som eier
+  soldaten som tok den, så lenge det varer (`UpdateBorrowedUnits`, `BorrowedUnitIDs`; klienten får listen på nytt).
+- **Bildet frøs i ca. ti sekunder hos klienten når en pod våknet.** Årsak (lest i spillets kode, ikke sett i klientens
+  logg): i en avspilling velger spillet soldaten som flytter seg (`X2Action_MoveBegin.Init`), og hvert valg ber alle
+  handlinger som går eller venter, om å slippe kameraene sine (`HandleNewUnitSelection`). Filmen som viser poden
+  (`X2Action_RevealAIBegin`, en `X2Action_PlayMatinee`), flyttes bare fram mens den har kameraet sitt, så den sto
+  stille til handlingens tidsgrense (filmens lengde pluss 15 s). Det skjer når en XCOM-soldats flytting vekker poden,
+  ikke når fienden selv går inn i synsfeltet, derfor «av og til». Rettet på to måter (`GuardActions`, som het
+  `GuardMatinees` i bygg 184427Z):
+  - Mens en handling med film venter eller spilles, er opplæringsflagget på hos klienten, og da velger ikke spillet
+    soldaten som flytter seg. Filmen spilles som hos verten. I de sekundene er zip-modus av (og soldatenes replikker,
+    når spillet ikke står på engelsk).
+  - En film som likevel har mistet kameraet, avsluttes med en gang (`ForceImmediateTimeout`).
+  - Brytere: `bClientGuardsMatinees`, `bClientFreesStuckMatinees`, `MatineeCheckSeconds`. Loggen hos klienten sier
+    når vakten slår inn («a film waits or plays») og når en film avsluttes.
+- **Vertens spill krasjet på vei til hovedmenyen** (EXIT GAME i pausemenyen midt i det første oppdraget): ingen av
+  oppdragets kart kunne ryddes bort («World … not cleaned up by garbage collection»). En lagring lastet fra det andre
+  oppdraget, etter at klienten hadde gått, krasjet ikke; forskjellen var den åpne forbindelsen. Nå lukker verten
+  forbindelsen før spillet forlater oppdragets kart på en annen måte enn at oppdraget slutter: `GlobalTick` ser at
+  motoren har et kartbytte på vent (`GameEngine.TravelURL`) og kaller `CloseMissionForTravel`. Tilstanden blir som
+  etter et oppdrag (`HostAway`), så verten lytter igjen av seg selv på Avengeren eller i oppdraget (lastet lagring,
+  oppdraget startet på nytt). Antatt, ikke sett: at tikken kommer mellom kommandoen og kartbyttet i samme bilde.
+- **Klienten ble bare dratt med når verten skjøt opp.** Se steg 6.
+- **Verten fikk kameraet på alt klientens soldater gjorde** (kameraet som følger en flytting, actionkameraet på et
+  skudd), og klienten på vertens. Se «Eget kamera per spiller».
+
+**Steg 1: klienten ser på** (bygget 02.12.2026; nåværende utgave bygg 170339Z, ikke testet forbi overgangskartet):
+- Når vertens oppdrag er i gang (`OnTacticalBeginPlay`, eller `PlayerTurnBegun` etter en lastet kamp), lytter verten
+  igjen (`StartMissionServer`). Klienten på Avengeren finner den selv (`AutoRejoin`). Versjonssjekken sier at verten er
+  på et oppdrag (`bOnMission`), så klienten sender ikke det den har holdt på. Den blir på Avengeren, tilkoblet, og
+  fortsetter som under vertens oppdrag i fase 4 (`LinkToHostMission`).
+- WATCH MISSION på CO-OP-skjermen (eller `CoopWatchMission`) sender `XComCoopWatch` og åpner overgangskartet i samme
+  bilde (`OpenWatchMap`). Verten sender historikken med oppdraget så langt (`SendCampaign` sier fra at det er et
+  oppdrag); den kommer over flere bilder, og da er klienten ute av Avengeren. Derfra åpner klienten oppdragets kart
+  (`OpenTacticalWatch`), og spillet laster det som en lagret kamp. Ved Highlanders krok tar modens avspilling over
+  (`OnTacticalLoaded`, `XComCoop_WatchReplayMgr`), regelsettet går til `PerformingReplay`, og vertens nye tilstander
+  vises når de kommer med speilingen, slik som på Avengeren.
+- Klienten kjører ingen regler. Tilstander klientens spill likevel lager, logges og tas ut før neste oppdatering
+  (`DropOwnWatchStates`), så vertens rammer kommer rett etter vertens forrige.
+- Avvik i fingeravtrykket under oppdraget logges, men oppdraget sendes ikke på nytt: da ville kartet lastes en gang til.
+- `TacticalGameEnd` hos verten: klienten får vite at oppdraget er over (`XComCoopMissionOver`) og viser resten. Når
+  oppsummeringen vises (`XComCoop_UIMissionSummaryListener`), lukker verten forbindelsen før den går til Avengeren
+  (`EndMissionServer`). Klienten blir i oppdraget til verten er tilbake, kobler så til igjen av seg selv, sender det den
+  holdt på fra Avengeren, og laster Avengeren med resultatene, som etter vertens oppdrag i fase 4.
+- Ryker forbindelsen mens klienten ser på, og verten fortsatt er i oppdraget, ber klienten om det igjen og laster det
+  på nytt.
+- Usikkert til det er testet: at lastingen virker uten lagringsdata (`bWatchAsStandardLoad` kan slås av), at kartet blir
+  likt, at avspillingen tåler rammer over nettet, at klientens spill ikke lager egne tilstander, og at forbindelsen
+  holder mens klienten laster kartet (ingen livstegn da; spillets nettdriver gir opp etter 60 s).
+- Ikke i steg 1: å bli med fra hovedmenyen mens verten er på oppdrag, og at verten laster en lagret kamp mens klienten
+  ser på.
+- Innstillinger: `bHostListensDuringMission`, `bWatchAsStandardLoad`. Protokoll 11.
+- **Test 02.12.2026 (bygg 153458Z, kompisen vert):** klienten ble koblet til verten under oppdraget og ble på
+  Avengeren (G1 virket). WATCH krasjet klientens spill 0,13 s etter at vertens oppdrag var kommet inn i historikken, mens
+  Avengeren fortsatt gikk: en nullpeker i spillets egen kode, kalt fra script (`XCom2.exe+0xCCC6A7`). Strategidelen tåler
+  ikke historikken til et oppdrag: oppdragets starttilstand er den nyeste, så spillets oppslag finner ikke lenger
+  kampanjens objekter. Spillet laster selv en lagret kamp i motsatt rekkefølge: kartet først, så historikken inne i det
+  nye kartet (`InitBattle`, `FinishLoadGame`). Hovedmenyen kan ikke være venterom: den bryter alle forbindelser når den
+  åpner (`UIShell.OnInit`).
+  - Første retting (bygg 160206Z): WATCH åpnet oppdragets kart først, med en egen spilltype der kampen skulle vente på
+    historikken. Andre forsøk samme dag: spillet brukte ikke spilltypen (`SetGameType`), startet kampen med en gang fra
+    den gamle kampanjen, og klienten fikk riktig kart (T-banetunnel) uten bygninger og med kameraet fast. Klienten ba
+    aldri om oppdraget.
+  - Andre retting (bygg 161627Z, bare hos klienten, samme protokoll): overgangskartet er venterom, spillets egen
+    spilltype brukes, og modens avspilling tas inn ved Highlanders krok (se over). Modens spilltype, GRI og regelsett er
+    fjernet. `bWatchAsStandardLoad` er false som standard, som spillets flerspiller.
+  - Tredje test (bygg 165206Z): spillet stoppet i det overgangskartet åpnet. `open` tar med valgene fra kartet før, og
+    fra Avengeren er det `?game=XComGame.XComHeadQuartersGame`. Overgangskartet ble da strategispillet, som ikke fant
+    noe startpunkt der («Could not find a starting spot», `XComHeadquartersGame.Login`). Rettet (bygg 170339Z): begge
+    `open` sier `?game=XComGame.XComTacticalGame` (`WATCH_GAME_OPTION`); `XComTacticalGame.Login` klarer seg uten
+    startpunkt. Klientens oppdragskart startet kampen bare én gang i testen med 160206Z, så `PendingMatch.Tick` (over)
+    slo ikke til der.
+  - Fjerde test (bygg 173508Z, kl. 18.58–19.08, brukeren vert og kompisen klient, så vertens logg lå her): **WATCH
+    virket.** Klienten ble koblet til under oppdraget etter 3,6 s (G1), ba om oppdraget, fikk historikken (indeks
+    1931) og meldte seg inne i oppdraget 6 s senere (G2). Oppdateringene gikk ut og ble kvittert på 0,4–0,6 s.
+    Forbindelsen røk så ti ganger på seks minutter, hver gang på en popup som var for stor for én kommando (se fase
+    1/4, «Utløseren»). Klienten koblet til igjen og lastet oppdraget på nytt hver gang (ca. 6 s). Rettet samme kveld.
+  - Åpent etter den testen: da verten var tilbake på Avengeren, kom en forbindelse inn 0,15 s etter at tjeneren
+    startet, men ingen sa noe på den, og den levde i 126 s. Klienten hadde bedt om oppdraget en gang til etter at det
+    var over (verten sendte det, 3 s etter `TacticalGameEnd`) og lastet det da verten lukket for å dra hjem. Hva
+    klienten gjorde etterpå, står i dens logg, som ikke er lest. G3 (se handlingene) og G4 (tilbake) er ikke godkjent.
+
+**Steg 2: klienten styrer sine soldater** (bygget 02.12.2026, første del i bygg 193208Z og resten i 224314Z, ikke testet):
+- Bygget:
+  - Troppen deles én gang per oppdrag (`AssignClientUnits`): verten har de første soldatene i troppens rekkefølge,
+    klienten resten, og den ekstra ved oddetall går til den som startet oppdraget (`bExtraSoldierToMissionStarter`).
+    Et oppdrag som er startet sammen (steg 4), deles når det er i gang hos verten. Et oppdrag verten startet alene,
+    deles bare med `bWatcherGetsSoldiers` (av som standard), når klienten kommer inn. Klienten får listen
+    (`XComCoopOwners`).
+  - Hos klienten veksler avspillingen mellom å vise (`Watching`) og å ta imot én ordre (`WaitForPlayerInput`, med
+    opplæringsflagget på). Ordre tas imot når det er XCOMs tur (`IsXComTurn`: nyeste turstart eller turslutt i
+    historikken), alt verten har sendt er vist, forrige ordres resultat har kommet, og en av klientens soldater kan
+    handle (`ClientMayGiveOrders`). Moden velger soldaten (`OnOrderModeBegan`): den som handlet sist hvis den kan
+    mer, ellers neste. `CoopSoldier` i konsollen bytter.
+  - Det HUD-en sender inn, blir en ordre (`SubmitOrder`, `XComCoopOrder`): soldat, evne, hovedmål, flere mål, steder,
+    sti og veipunkter, og indeksen den bygger på. Verten sjekker og utfører (`DoOrder`, `DoMoveOrder`) og svarer med
+    grunn og sin indeks etterpå (`XComCoopOrderResult`). Klienten gir ikke ny ordre før oppdateringen opp til den
+    indeksen er vist. Har kampanjen endret seg siden klienten tegnet stien, finner verten stien til samme rute på nytt.
+  - Uten svar på `OrderTimeoutSeconds` får klienten gi ordre igjen.
+  - **Co-op-panelet** (`XComCoop_UITacticalPanel`, til venstre på skjermen i oppdraget, hos begge). Klienten: en linje
+    om hva som skjer, én knapp per egen soldat (spillets egne måter å bytte soldat på er av i ordremodus) og END TURN
+    (steg 3). Verten: bare linjen (hvilke soldater som er klientens, hvem som er ferdig). Panelet spør økten med sin
+    egen timer (`TacticalPanelInfo`); økten lager det ved å slå opp HUD-en (`EnsureTacticalPanel`). Konsollen gjør det
+    samme: `CoopSoldier`, `CoopEndTurn`.
+  - **Verten holdes unna klientens soldater** (`GuardHostSelection`, hvert bilde). Vertens eget spill lar spilleren
+    bruke alle soldatene og velger neste som kan handle selv. Skriptet kan ikke hindre selve valget, så en soldat som
+    er klientens, byttes straks ut med neste av vertens egne som kan handle, eller med ingen (ingen soldat under
+    kontroll, som når den andre siden spiller). Bryter: `bHostKeepsOffClientSoldiers`. Gjelder mens klienten er inne i
+    oppdraget, og mens den laster et oppdrag som er startet sammen (`ClientUnitsReserved`); etter et brudd styrer
+    verten alle (`bTransferUnitsOnDisconnect`, kapittel 7).
+  - **Handlingskø hos verten** (`OrderQueue`, `ProcessOrderQueue`): ordrene gjøres i den rekkefølgen de kom. Er
+    vertens regler midt i noe eget (en flytting som regnes ut, en soldat som fortsatt går), venter ordren i opptil
+    `OrderQueueSeconds` og prøves hvert bilde. Før ble den nektet med en gang.
+  - Sender ikke HUD-en ordren (én om gangen, eller ikke klientens soldat), blir siktet stående åpent, slik
+    opplæringen gjør det (`bTutorialMgrInvalidSubmission`, `KeepTargetingOpen`).
+- Kommer det noe fra verten som klienten må se (fienden, en pod som våkner, turen som skifter, klientens egne
+  soldater), avbrytes klientens ordremodus til det er vist. Til 04.12.2026 gjaldt det alt verten gjorde; vertens egne
+  soldater avbryter den ikke lenger (se «Eget kamera per spiller»).
+- Spillets egen Avslutt tur virker ikke hos klienten: reglene der kjører ingen tur, så `XGPlayer.EndTurn` slipper bare
+  kontrollen. Knappen på panelet tar den tilbake.
+- Kartleggingen bak:
+- Der spillet avgjør om en handling legges inn (`X2GameRuleset.SubmitGameStateContext`): mens en avspilling går, er
+  `AddNewStatesAllowed()` usann (`X2TacticalGameRuleset`), og handlingen kastes uten spor. Ett unntak: i opplæringen
+  (`REPLAY.bInTutorial`) går den til `TUTORIAL.HandleSubmittedGameStateContext`. `TUTORIAL` er
+  `XComTutorialMgr(GRI.ReplayMgr)`, så avspillingen må være av den klassen.
+- Regelsettet kan ikke byttes ut: `XComTacticalGame.GetGameRulesetClass` er fast, og Highlander har ingen krok der.
+  Klienten kan heller ikke gjøre handlingen selv og angre den: en taktisk handling vises med en gang, med klientens
+  terningkast.
+- Opplæringen gir spilleren kontrollen slik (`XComTutorialMgr.SetupForPlayerInputUsingFrame`): `TACTICALRULES.EndReplay()`
+  (regelsettet går til `TurnPhase_Begin` og så `TurnPhase_WaitForTutorialInput`, som bare venter),
+  `Visualizer_SelectUnit`, `SetInputState('ActiveUnit_Moving')`. Etter handlingen: `TACTICALRULES.ResumeReplay()` og
+  `StepReplayForward`.
+- Plan: `XComCoop_WatchReplayMgr` arver `XComTutorialMgr` (uten dens `PostBeginPlay` og `StartReplay`, som laster
+  opplæringens merker). To moduser: se på (`bInTutorial` av) og gi ordre (`bInTutorial` på, tilstanden
+  `WaitForPlayerInput`, `bIsTutorialAllowingControls`). `HandleSubmittedGameStateContext` sender handlingen til verten.
+  Ordremodus når det er XCOMs tur, alt som har kommet er vist, og klienten har en soldat med handlinger igjen.
+- Det opplæringsmodusen stenger, og svaret:
+  - Evner og mål går bare hvis `IsNextAbility` og `IsTarget` sier ja: overstyres til alltid ja.
+  - Flytting går bare i tilstanden `WaitForPlayerInput` (`XComTacticalController.PerformPath`).
+  - Bytte soldat med Tab eller klikk er av (`Visualizer_CycleToNextAvailableUnit`, `XComTacticalInput` ved linje
+    2846): moden velger neste soldat selv og trenger egne knapper for å bytte.
+  - Tasten for å avslutte turen er av (`Back_Button`): egen knapp, hører til steg 3.
+  - Ingen veipunkter (`XComPathingPawn`), zip-modus av, og pausemenyen er opplæringens. Må ses i spillet.
+- Verten utfører: flytting med `XComTacticalController.GameStateMoveUnit` og stien fra klienten. Andre evner med
+  `XComGameStateContext_Ability.ActivateAbility` på handlingen i regelbufferen (`GetGameRulesCache_Unit`), med
+  hovedmål, flere mål, steder og sti fra klienten, slik `UITacticalHUD_AbilityContainer.ConfirmAbility` gjør. Treffet
+  regnes ut når verten bygger konteksten (`BuildContextFromAbility`, `RollForAbilityHit`), så verten kaster terningen.
+  Verten sjekker at soldaten er klientens og at evnen er tilgjengelig (`AvailableCode`).
+- Kommandoen fra klienten: soldat, evne (objekt-ID, lik hos begge), hovedmål, flere mål, steder, sti og veipunkter.
+- En klient som bare ser på et oppdrag verten startet alene, får ingen soldater (`bWatcherGetsSoldiers=false`); fase 6
+  gjør det til forsterkninger.
+- Usikkert til det er sett i spillet: om HUD-en kommer fram hos klienten i ordremodus, og om panelets knapper tar imot
+  klikk på den taktiske HUD-en. Flytting ser ut til å gå samme vei som evner: opplæringens egen mottaker sjekker
+  stien i det som sendes inn (`XComTutorialMgr.ValidateMovement`), så også flyttinger (`LatentSubmitGameStateContext`)
+  kommer til `HandleSubmittedGameStateContext`.
+- Testes alene med to kopier av spillet på én PC (`.scripts\two-copies.ps1`): den ene er vert, den andre kobler til
+  127.0.0.1, og begge loggene ligger her (`Launch.log` og `Launch_2.log`). Ikke prøvd ennå.
+
+**Steg 3: felles tur** (bygget 02.12.2026, bygg 224314Z, ikke testet):
+- Turen slutter av seg selv når ingen XCOM-soldat kan gjøre mer. Det gjør spillet (`TurnPhase_UnitActions`), og det
+  gjelder alle soldatene, uansett hvem som styrer dem.
+- **Vertens Avslutt tur** er spillets egen: kontrolleren sender en «hopp over turen»-regel (`XGPlayer.EndTurn`,
+  `eGameRule_SkipTurn`), som tar handlingene fra alle XCOM-soldatene. Ingen krok ligger foran den. Men reglene spør
+  observatørene sine rett før hver handling gjøres om til en tilstand (`X2GameRuleset.SubmitGameStateContext`,
+  `PreBuildGameStateFromContext`), og Highlander har åpnet listen over observatører for moder (issue #481). Moden
+  legger inn sin egen (`XComCoop_TurnObserver`, i `OnPostTemplatesCreated`). Der holder økten regelen igjen
+  (`OnPreBuildContext`) mens klientens soldater fortsatt kan handle og klienten ikke har trykket END TURN: regelen
+  gjøres om til en type som ikke lager noen tilstand (`eGameRule_ClaimCover`), og trykket teller som vertens stemme.
+  Verten står da uten soldat under kontroll til turen er over.
+- **Klientens END TURN** er knappen på panelet (eller `CoopEndTurn`) og går som `XComCoopEndTurn` med XCOMs turnummer.
+  Klienten kan fortsatt gi ordre etterpå.
+- Når begge er ferdige, avslutter vertens spill turen på vanlig måte (`EndSharedTurn`, `PerformEndTurn`), så snart
+  reglene kan ta det og alt så langt er vist. Ferdig = har trykket, eller har ingen soldat som kan handle. Verten
+  sier fra til klienten hvem som har trykket (`XComCoopTurnState`), til panelet. Stemmene gjelder én tur
+  (`VoteTurn`, spillerens turteller).
+- En klient som har falt ut, holder ikke turen. En klient som fortsatt laster et oppdrag som er startet sammen, gjør
+  det i opptil `TogetherStartWaitSeconds` (`WaitingForClientArrival`), så verten ikke avslutter første tur av vane.
+- Nødutgang: `CoopForceEndTurn` hos verten avslutter turen uten å vente (den andre er borte fra tastaturet).
+  `bSharedEndTurn=false` gir vertens Avslutt tur tilbake slik den var.
+- Usikkert til det er sett i spillet: at en regel uten tilstand går stille gjennom reglene, og at verten får
+  kontrollen tilbake som den skal når turen holdes og neste tur begynner.
+
+**Steg 4: starte sammen fra troppvalget** (bygget 02.12.2026, bygg 224314Z, ikke testet):
+- Troppvalget har en knapp øverst hos den som starter oppdraget: CO-OP: TOGETHER eller CO-OP: ALONE
+  (`OnSquadSelectOpened`, `CoopTogether` i konsollen; `bMissionsTogetherByDefault`). Den vises når den andre spilleren
+  er med i kampanjen. For oppdragene som krever begge (kapittel 7), er den låst på sammen.
+- Oppdraget kjører alltid i vertens spill: verten regner ut alt (kapittel 1), og klientens spill viser det og gir
+  ordre (steg 1–3). Kapittel 4 («på PC-en til den som startet det») gjelder oppdrag alene.
+- **Verten starter:** meldingen om vertens oppdrag sier at det er for begge (`XComCoopHostMission`). Når vertens
+  oppdrag er i gang og lytter, laster klienten det av seg selv i stedet for å vente på WATCH MISSION
+  (`LinkToHostMission`, `bJoinHostMission`). Troppen deles fra første tur (`StartMissionServer`), og klientens soldater
+  venter på klienten mens den laster.
+- **Klienten starter:** klienten har valgt oppdraget og leder det i sin egen kopi av kampanjen fra troppvalget, som i
+  fase 4. Når spilleren trykker LAUNCH (`WatchTogetherLaunch` ser det mens troppen går til Skyrangeren), ber klienten
+  verten starte oppdraget i vertens spill, med troppen klienten valgte (`XComCoopTogetherAsk`). Det spilleren endret
+  siden kampanjene skilte lag (utstyr i troppvalget), går først, som forespørsler (`SendForkRequests`).
+  - Sier verten ja, forkaster klienten sin egen kopi og sin egen oppskyting (`AbandonLocalMission`: troppvalget tar
+    veien ut som et avbrutt troppvalg, Skyrangerens flytur angres) og sier «gå» (`XComCoopTogetherGo`). Verten setter
+    inn troppen og starter oppdraget slik spillets egen oppskyting gjør (`LaunchTogetherMission`:
+    `PrepareTacticalBattle`, troppen, `ConfirmMission`), uten Skyrangerens flytur. Derfra er det et oppdrag verten
+    startet sammen, og klienten får den ekstra soldaten.
+  - Vertens kampanje er hele tiden den som gjelder, så ingenting må tas over etterpå (i motsetning til fase 4).
+  - Kan ikke verten (ikke på Avengeren, troppen er endret), eller rakk klientens egen oppskyting for langt først,
+    fortsetter oppdraget som klientens eget (fase 4). Verten gir opp ventingen etter `TogetherGoTimeoutSeconds`.
+- Oppdragene som krever begge (Avenger-angrep, siste oppdrag), må startes av verten. Klienten får fortsatt nei når den
+  velger et slikt (`BothPlayersMission`); Avenger-angrepene utløses uansett hos verten.
+- Usikkert til det er sett i spillet: at oppskytingen hos verten virker fra hvor som helst på Avengeren og uten
+  Skyrangerens flytur, at klientens avbrutte oppskyting rydder pent opp, og hvor knappen havner på skjermen.
+
+**Steg 5: tilbake til Avengeren sammen** (bygget 02.12.2026, bygg 224314Z, ikke testet):
+- Veien er den fra steg 1 og fase 4: verten lukker forbindelsen når oppsummeringen vises, klienten blir i oppdraget til
+  verten er tilbake, kobler til av seg selv, sender det den holdt på med fra Avengeren før oppdraget, og får kampanjen.
+- Nytt: når kampanjen meldes (`XComCoopCampaign`), forlater klientens spill oppdraget for overgangskartet før den kommer
+  (`LeaveMissionForCampaign`, `bLeaveMissionBeforeCampaign`), og laster Avengeren derfra. Et oppdrags historikk som
+  kom mens Avengeren gikk, krasjet spillet 02.12.2026; dette er samme forsiktighet den andre veien.
+- Klienten ser ikke oppsummeringen og etterrapporten; den får en melding og venter i det ferdige oppdraget.
+- Ryker forbindelsen mens klienten venter på overgangskartet på en historikk som aldri kommer, går den til hovedmenyen
+  med grunnen (`LeaveTransitionMap`). Der er det verken HUD eller pausemeny.
+
+**Slutten av et oppdrag** (gjennomgått 04.12.2026 fordi brukeren spurte om krasjet fra 02.12.2026 fortsatt kan skje;
+bygg 222023Z, protokoll 15, ikke testet):
+- **Ingen oppdrag er spilt ferdig med klienten inne i det siden 02.12.2026.** Begge oppdragene 03.12.2026 ble avbrutt.
+  Alt under er lest ut av koden og av vertens logger.
+- **Det som skjedde 02.12.2026** (bygg 173508Z, brukeren var vert, vennen så på; vertens logg, klokka 19:05):
+  - Klienten hadde mistet forbindelsen (en for stor melding, rettet i 185733Z). Den koblet til igjen 1,5 s etter at
+    oppdraget var ferdig, og ba om å se på. Verten sendte det ferdige oppdraget (3039 tilstander).
+  - Klienten bekreftet aldri at oppdraget kom. De andre gangene den kvelden tok det rundt 2 s. Livstegnene dens kom
+    likevel hvert 2. sekund uten opphold, så spillet dens gikk og sto på samme kart.
+  - 14 s senere lukket verten forbindelsen for å dra til Avengeren. Klientens spill sendte fortsatt på den døde
+    forbindelsen da verten lyttet igjen på Avengeren 40 s senere, og etter tidsavbruddene hos verten å dømme i
+    1 min 46 s i alt. Vertens nye tjener tok pakkene for en ny forbindelse og svarte på dem, så forbindelsen ble aldri
+    stille nok til at klientens spill lukket den selv. Ingen sa noe på den.
+  - Så ble klientens spill borte og kom ikke tilbake den økten. Om det krasjet eller ble lukket, står ikke i vertens
+    logg. Klientens logg er aldri lest.
+- **Rettet før denne gjennomgangen:** verten sender ikke et oppdrag som er ferdig (`HandleWatchRequest`, 185733Z), de
+  for store meldingene er delt opp (185733Z), og klienten forlater oppdraget før kampanjen kommer (steg 5, 224314Z).
+- **Nytt i 222023Z, alt hos klienten:**
+  - **Vakt over forbindelsen** (`WatchHostLink`, i livstegnet). Har verten ikke sagt noe på `HostSilenceTimeoutSeconds`
+    (70 s, over spillets egne 60), regner klienten forbindelsen som lukket: tilstanden skifter som ved et vanlig brudd
+    (`HandleConnectionClosed`), forbindelsen tas ned, og klienten kobler til igjen selv. Etter at verten har sagt at
+    oppdraget er ferdig, er grensen `MissionOverSilenceSeconds` (12 s), så den døde forbindelsen er borte før verten
+    lytter igjen på Avengeren.
+  - **En varslet historikk som ikke kommer.** Har verten varslet en kampanje eller et oppdrag som ikke er kommet innen
+    `CampaignTransferTimeoutSeconds` (60 s, talt i livstegn), gjør klienten det samme.
+  - **Overgangskartet kan ikke bli stående** (`WatchOwnTransition`, i `GlobalTick`). Slutter økten mens klienten står
+    der eller er på vei dit, eller har verten ikke sagt noe på `TransitionMapWaitSeconds` (300 s), går klienten til
+    hovedmenyen med grunnen. Før kunne et brudd i samme bilde som kartet ble åpnet, etterlate klienten der for godt.
+  - **Brudd mens klienten står i oppdraget og kobler til igjen**, eller venter på oppdraget en gang til: den blir
+    stående og prøver igjen selv (`EndTacticalWatch`). Før sluttet økten, og spilleren sto i et oppdrag som sto stille.
+  - **De siste skuddene vises.** Verten sier at oppdraget er ferdig idet den bygger tilstanden som avslutter kampen
+    (`ELD_Immediate`), så beskjeden kommer før oppdragets siste rammer. Avspilleren stoppet så snart ingenting var
+    igjen å vise, altså ofte før skuddet som avgjorde oppdraget var kommet. Nå stopper den når tilstanden som avslutter
+    kampen er vist (`MissionEndFrameIn`), eller når forbindelsen er lukket. Meldingen om at oppdraget er ferdig, vises
+    først da (`OnWatchOver`).
+- **Funnet i spillets kode, ingen endring nødvendig:**
+  - Rammen som avslutter kampen gjør ingenting i en avspilling utenom utfordringsmodus (`XComReplayMgr.HandleGameState`).
+    Klientens regelsett står i `PerformingReplay` og går aldri til `EndTacticalGame`.
+  - Var en Chosen med, viser spillet først `UIChosenMissionSummary` og så `UIMissionSummary`, så verten lukker
+    forbindelsen på samme sted.
+  - Siste oppdrag og Lost and Abandoned har ingen oppsummering. Der drar verten hjem med `open`
+    (`NextSessionCommand`; `bUseSeamlessTravelToStrategy=false` gjør `servertravel` om til `open`), som setter
+    `TravelURL`, så `CloseMissionForTravel` skal lukke forbindelsen. Ikke prøvd.
+  - Er laget slått ut, viser spillet `UICombatLose` i stedet for oppsummeringen. Avslutt der er `disconnect`. Ta
+    oppdraget på nytt er spillets `RestartLevel`, som er maskinkode: om den setter `TravelURL`, er ikke kjent. Derfor
+    lukker verten forbindelsen allerede når den skjermen vises (`XComCoop_UICombatLoseListener`, ny i 222023Z), som
+    ved oppsummeringen. Et oppdrag som tas på nytt, lytter igjen når første tur begynner, og klienten kobler seg på.
+  - Overgangskartet starter aldri en kamp, uansett hvilken historikk som ligger der (`bDropshipLaunch` settes av
+    kartnavnet alene).
+- **Sett i loggene:** 03.12.2026 gikk klientens spill fra oppdraget til hovedmenyen midt i andre oppdrag, og koblet til
+  igjen 6 s senere. Forbindelsen ble lukket først etter kartbyttet, så det ser ut til at klientens spill tåler å
+  forlate oppdragskartet med forbindelsen åpen. Vertens spill gjør ikke det (krasjet 03.12.2026).
+- **Ikke sett i spillet, og første ting å se etter i neste test:** hele veien hjem hos klienten. Linjene i klientens
+  logg, i rekkefølge: «... mission is over», «the last of ...'s mission has been shown», «the mission is over (N
+  updates ...)», «trying to join ... again by itself», «leaving the mission for the transition map», «campaign
+  received», «loading the host's campaign». Kommer «taking the connection for closed», var det vakten som reddet det.
+
+**Meldt av en spiller på Workshop** (05.12.2026; bygg 203901Z, protokoll 15, ikke testet):
+- **Meldingen:** alt virker på Avengeren, men når verten starter et oppdrag, blir vennen stående «in the ship» og kommer
+  aldri med. Senere samme kveld skrev han til brukeren: han er selv verten, CO-OP sto på i troppvalget, spillet
+  krasjer ikke, og vennen blir stående «som om han ble avvist». **Årsaken er ikke kjent.** Det finnes ingen logger, og
+  mod-listen er ukjent.
+- **At vennen følger med av seg selv, er aldri endret.** Det kom i 224314Z (steg 4) og gjelder fortsatt. Bare et
+  oppdrag startet med CO-OP: ALONE gir vennen en knapp i stedet (WATCH MISSION).
+- **Tidene da det virket** (vertens logg 03.12.2026): verten lyttet igjen 13,6 s etter at oppdraget startet, og
+  klientens første forsøk kom 15 s etter starten (`RejoinRetrySeconds`), så det traff med en gang. Med lengre lasting
+  hos verten treffer de første forsøkene ingen; at senere forsøk da når fram, er sett på Avengeren (01.12.2026, etter
+  7 minutter), ikke i et oppdrag.
+- **Workshop har koden fra 224314Z.** Steams egen logg (`<Steam>\logs\workshop_log.txt`) viser hver opplasting; den
+  siste er 04.12.2026 kl. 01:18. Der virket oppdrag sammen 03.12.2026, mellom to PC-er med bare Highlander og denne
+  moden. Andre spillere har andre mod-er, større kampanjer og lengre lasting. Ingenting av det er prøvd.
+- **To svakheter på denne veien, rettet i 203901Z:**
+  - **Bare én beskjed sa at oppdraget var for begge** (`XComCoopHostMission`), og den går ut i samme bilde som verten
+    lukker forbindelsen. Kom den ikke fram, eller var forbindelsen alt brutt, koblet klienten seg på oppdraget og ble
+    stående på Avengeren med tilbud om å se på. Nå sier verten det også når den svarer fra oppdraget
+    (`XComCoop_CompatInfo.bMissionForBoth`, sist i formatet, satt i `SendCompat`), og klienten går dit selv
+    (`CheckCompat`). Loggen hos klienten: «says its mission is for both players».
+  - **Skjermlytterne var satt til én skjermklasse.** Har en annen mod byttet ut skjermen (et annet troppvalg er
+    vanlig), regnes den etter det moddere melder ikke som klassen den erstatter, og lytteren går aldri av. Hos verten
+    betyr det ingen knapp og ingen deling av troppvalget. Hos klienten betyr det at verken spørsmålet til verten eller
+    sperren på troppvalget slår til, så klienten kan starte et oppdrag i sin egen kopi av kampanjen. Nå lytter alle
+    lytterne på alle skjermer og sjekker typen selv (CLAUDE.md). Et troppvalg fra en annen mod deles ikke
+    (`ShareSquadSelect` sjekker `Screen.Class`): plassene, låsen og klientens kopi bygger på spillets egen skjerm.
+    Troppen deles da når oppdraget starter, som før steg 6.
+- **Trengs for å finne årsaken:** hvem som var vert, hva vennens skjerm viste, mod-listen, og `Launch.log` fra begge.
+  I vertens logg: «the mission is for both players» eller «ours alone», og «listening during the mission». I
+  klientens: «is on a mission ... for both players», «trying to join ... again by itself», «loading it here».
+
+**Testen 05.12.2026** (bygg 203901Z hos begge, brukeren var vert, vennen klient over Hamachi; vertens logg er lest,
+klientens finnes ikke; rettingene er bygg 214258Z, protokoll 15, ikke testet):
+- **Virket, sett i vertens logg for første gang:**
+  - Troppvalget sammen (steg 6): vennen fylte 2 av 4 plasser, utstyrte en soldat, meldte seg klar, og fikk de to
+    soldatene i oppdraget.
+  - `XComCoop_XGPlayer` er i bruk («the game's player object is the co-op one»), og verten måtte aldri få en av
+    klientens soldater tatt fra seg igjen (`GuardHostSelection` slo ikke til én gang).
+  - Alle 13 ordrene fra klienten ble utført: flytt, skudd, sverd og granat.
+  - Veien hjem: oppdraget endte 893 s, verten lyttet på Avengeren 958 s, klienten koblet til 964 s og var på Avengeren
+    973 s, og fortsatte å bygge derfra.
+- **Meldt av brukeren, og hva som er gjort:**
+  - **Tab bytter ikke soldat hos klienten, og boksen til venstre er uønsket.** Spillet tar ikke imot bytte av soldat
+    eller avslutt tur så lenge det finnes en opplæringsbestyrer (`XComTacticalController.
+    Visualizer_CycleToNextAvailableUnit`, `XComTacticalInput.Back_Button`, `ClickSoldier`), og klientens avspiller er en.
+    Nå ber økten skjermstakken om tastene taktisk HUD ville fått (Highlander #501, `SubscribeToOnInputForScreen`) og
+    gjør det selv (`OnTacticalHudInput`): Tab, venstre Shift, musetast 4 og 5 og skulderknappene bytter mellom
+    klientens egne soldater; Backspace, End og Select er klientens «ferdig med turen». Avslutt tur-knappen på spillets
+    HUD går samme vei (`XComCoop_XGPlayer.EndTurn`). Panelet er slått av (`bTacticalPanel=false`); meldingene om turen
+    kommer som bannere. Å klikke på en soldat for å velge den virker fortsatt ikke.
+  - **Granaten skadet ingen.** En evne som siktes på et sted, har ingen mål i reglenes liste. Verten fant derfor
+    ingen plass å legge klientens treff i og sendte ordren uten dem (`DoOrder`), og spillet tar da ingen mål
+    (`ActivateAbility_Internal`): granaten sprengte, men ingen ble truffet. Nå legges treffene i første plass, slik
+    spillets egen HUD gjør (`ConfirmAbility`).
+  - **Kameraet følger ikke egne soldater, hos noen av dem.** Lest ut av koden, ikke sett: hos klienten velger
+    spillet soldaten på nytt når et flytt begynner i en avspilling (`X2Action_MoveBegin.Init`), og hvert valg tar
+    kameraene fra alt som vises. Vakten mot det (`GuardActions`) kom først etter at rammene var lagt inn, og de
+    første handlingene kjører mens de legges inn. Nå står opplæringsflagget oppe mens rammene legges inn
+    (`StepHostFrames`; ikke ved evakuering). Flagget «spilleren byttet soldat mens noe ble vist» sto dessuten oppe
+    for godt hos klienten, og hos verten nesten hele tiden når klienten ga ordre; da blir kameraet ikke stående hos
+    soldaten når handlingen er ferdig. Hos klienten tas det nå ned for hver oppdatering, hos verten settes det bare
+    når ingenting av vertens eget vises (`AnythingLoudShown`). Kameraet som følger den andre spillerens flytt,
+    tas av igjen om det alt var satt opp (`QuietOtherPlayersActions`).
+  - **Fire Weapon grått hos klienten.** Årsaken er ikke funnet; klienten skjøt to ganger i oppdraget, så det
+    gjelder ikke alltid. Knapperaden tegnes bare på nytt av spillet der en tur går, og det gjør den ikke hos
+    klienten. Nå tegner moden den når ordrene begynner og når alt er vist (`RefreshHudForOtherPlayer`). Trenger
+    klientens logg, eller å vite når knappen er grå.
+  - **Klienten henger etter.** Vertens logg: 71 oppdateringer i oppdraget, bekreftet etter 0,3–2,5 s (median 1,0 s;
+    på Avengeren 0,1 s), og hver gikk ut 0,5 s etter endringen. Nå går de ut etter 0,1 s i oppdrag
+    (`MirrorSendDelayTacticalSeconds`), og med en gang etter en ordre fra klienten (`MirrorSendNow`). Hvorfor
+    overføringen selv tar rundt ett sekund i oppdrag, er ikke kjent. Verten venter fortsatt på kvittering før neste
+    oppdatering, så klienten ser fiendens trekk et øyeblikk etter verten.
+  - **Klienten fikk ikke «mission lost» og trodde spillet sto fast.** Klientens spill avslutter ingenting selv.
+    Nå står en boks på skjermen fra oppdragets siste rammer er vist til kartet forlates: resultatet med spillets
+    egne ord, og at spillet følger verten hjem (`XComCoop_UIMissionResult`). Spillets egen oppsummering og
+    Skyranger-scenene (lasteskjermene til og fra oppdraget, etterrapporten) får klienten fortsatt ikke; det er
+    ikke bygget.
+  - **Lang vei hjem.** Klienten sto 80 s i det ferdige oppdraget, hvorav 55 s var vertens egen vei gjennom
+    «mission lost» og etterrapporten. Klienten prøver nå å koble til hvert 5. sekund (`RejoinRetrySeconds`, før 15).
+  - **«Watching»-linjen manglet på Avengeren etterpå.** Årsaken er ikke kjent; speilingen og klientens handlinger
+    virket. Linjen lages nå først når HUD-en er ferdig laget, og lages på nytt om den aldri kommer opp
+    (`UpdateWatchBanner`).
+- **Andre økt samme kveld (22:46–23:07): klienten hadde fortsatt det gamle bygget.** Verten hadde 214258Z, men
+  loggen sier «1 warnings» ved hver tilkobling, og opplastingen til Workshop var ferdig 22:45:57, sekunder før økten.
+  Steam henter ikke en oppdatering mens spillet går. Alt som er rettet hos klienten (tastene, boksen, kameraet,
+  knapperaden, resultatboksen) var derfor ikke med, og er fortsatt ikke prøvd. Vertens del var med: granaten gikk ut
+  med målene sine («2 more targets»), og oppdraget ble vunnet og veien hjem virket igjen.
+- **Meldt etter andre økt, rettet i 222051Z (ikke testet):**
+  - **Skyteknappen er grå hos klienten selv om den sikter på en fiende.** Funnet: med opplæringsflagget oppe gjør
+    spillet knappen grå etter hver oppdatering av skudd-HUD-en, med mindre opplæringen ba om akkurat det skuddet
+    (`UITacticalHUD_ShotHUD.Update` ender i `HideShine`, som slår den av). Flagget er oppe hele tiden klienten gir
+    ordre. Nå setter moden knappen selv etter spillets egen regel (`KeepShotButtonEnabled`). Det var altså knappen i
+    skudd-HUD-en, ikke ikonet i knapperaden.
+  - **Verten får ikke skutt med mellomrom.** Knapperaden tar ikke taster for soldaten som sist brukte den mens noe
+    som helst vises (`CanAcceptAbilityInput`), og med en klient som gir ordre vises det noe nesten hele tiden. Nå
+    slippes tastene til igjen når bare klientens soldater vises (`FreeHostAbilityKeys`). Lest ut av koden.
+  - **Begge skjøt på samme fiende; klientens kamera eller soldat hang.** Vertens logg: ordre 17, «REFUSED,
+    TargetGone». Siktet gir kameraet over skulderen og siktestillingen videre til skuddet som skal vises, og bare
+    det skuddet tar dem ned. Når ordren avvises, kommer det ikke noe skudd. Nå tar moden dem ned (`ReleaseRefusedAim`).
+  - **Klienten kan starte skanning, men ikke stoppe den.** Forespørselen var bare «start». Nå sender klienten «stopp»
+    når den trykker mens vertens klokke går i skannefart (`bFlag` på `Scan`, `StopScan`).
+  - **Forsinkelsen vokser utover i oppdraget.** Målt i begge loggene: bekreftelsen kom etter 0,3–0,7 s i starten av
+    oppdraget og 1,5–2,4 s etter 1500–2000 rammer. På Avengeren rett etter oppdraget (historikken er da pakket
+    sammen) 0,1 s, før oppdraget 0,4–0,6 s. Tiden følger altså hvor mye historikk som ligger åpen, ikke hvor mye
+    som er nytt. Hvem som bruker tiden, er ikke kjent. Gjort nå: sammenligningen etter hver oppdatering leser ikke
+    lenger hele historikken i oppdrag (`MirrorFingerprint`), og loggen sier hvor lang tid verten bruker på å gi fra
+    seg oppdateringen og hvor lang tid klienten bruker fra varselet til rammene er inne. Hjelper ikke det, må
+    oppdrag sendes på en annen måte enn spillets «delvise historikk», og det må prøves ut steg for steg.
+  - **Klienten fikk ikke filmen etter Alien Biotech.** Spillet starter historiefilmene bare hos verten. Nå sier
+    verten fra når en slik film starter, og klientens spill spiller den samme (`WatchStoryFilms`, `HandleFilm`,
+    `bClientGetsStoryFilms`).
+- **Skyrangeren og etterrapporten hos klienten** (bygget 05.12.2026 sent, bygg 225610Z, protokoll 15; lest ut av
+  spillets kode og **ikke testet**, verken alene eller med to spillere):
+  - **Skyrangeren på vei til oppdraget.** Før ventet klienten på Avengeren til vertens oppdrag lyttet, og passerte
+    så overgangskartet på noen sekunder med lastefilmen over. Nå går klienten dit med en gang verten starter et
+    oppdrag for begge (`HandleHostMission` → `RideSkyranger`), og scenen spillet viser der under sine egne
+    lastinger, settes opp for hånd (`TrySkyrangerScene`): flyturen, troppen i setene
+    (`XComPlayerController.SetupDropshipMatinee`, som leser `XComHQ.AllSquads`; er den tom hos klienten, settes
+    soldatene verten nevnte ved starten, `SeatMissionSquad`) og oppdraget på skjermen i kabinen
+    (`XComCoop_UIDropShipBriefing`, som leser `XComHQ.MissionRef` i stedet for kampdataene, for de lages i
+    vertens spill). Resten er som før: klienten finner vertens oppdrag selv (`AutoRejoin` går også der), ber om
+    det (`LinkToHostMission`) og åpner det (`EnterCampaign`).
+    - Verten er taus så lenge spillet dens laster, så ventingen i Skyrangeren har sin egen grense
+      (`SkyrangerWaitSeconds`, 15 minutter) før klienten gir opp og går til hovedmenyen.
+    - Av: `bClientRidesSkyranger=false`. **Vertens innstilling gjelder for begge** (den sendes med meldingen om
+      oppdraget), så verten kan slå det av alene. Da venter klienten på Avengeren som før.
+  - **Etterrapporten med Skyrangeren som lander.** Spillets `UIAfterAction` holder både landingen på Avengeren og
+    rapporten. Klienten får en kopi (`XComCoop_UIAfterAction`) når den er tilbake på Avengeren etter et oppdrag i
+    vertens spill (`OnLoadedToStrategy` → `NoteAfterActionDue`, vist fra vakten med `TryShowAfterAction` når
+    Avenger-oversikten står klar).
+    - Verten er ferdig med sin egen rapport før klienten får kampanjen, og da har vertens spill tatt døde og
+      sårede ut av `XComHQ.Squad` og nullet `XComHQ.MissionRef`. Kopien leser derfor hovedkvarteret slik det var
+      i historikkbildet før det (`FindAfterActionFrame`: bildet før endringen «After Action» som inneholder
+      hovedkvarteret). Finnes ikke det bildet i kampanjen som kom, vises ingen rapport.
+    - Kopien endrer ingenting i kampanjen: ingen spilltilstand lages. Continue lukker bare skjermen og setter
+      Avengeren tilbake. Utelatt: skjermen med byttet etterpå (den legger byttet i lageret), stemmene under
+      oppstillingen (de settes i gang av spilltilstander), bildene av falne, og forfremmelse fra rapporten
+      (knappen sier at det gjøres i Armory).
+    - Kommer landingsscenen aldri til «vis kortene», vises rapporten likevel etter `AfterActionSceneSeconds`.
+    - Av: `bClientGetsAfterAction=false`, og vertens innstilling gjelder for begge.
+  - **Det som skal ses etter i første test:** kommer klienten inn i oppdraget som før når den har sittet i
+    Skyrangeren; sitter soldatene i setene; står det riktig oppdrag på skjermen; kommer rapporten opp på
+    Avengeren med riktig tropp, og kommer klienten tilbake til Avenger-oversikten med Continue.
+- **Testen 06.12.2026** (15:42–15:57, begge på 225610Z, lest fra vertens logg; klientens logg mangler):
+  - **Virket:** klienten koblet seg til oppdraget 0,2 s etter at verten lyttet, og hadde lastet det 6,7 s senere.
+    Den sto altså klar på overgangskartet (`RideSkyranger`). Om scenen i Skyrangeren ble vist, er ikke bekreftet.
+    Klienten ga 16 ordre (flytt, skudd, granat, sverd, lading), alle utført, ingen avvist.
+  - **Krasj hos verten etter ti minutter i oppdraget.** Lesefeil på adresse 0xE0 (nullpeker) i `XCom2.exe+0x4ce235`,
+    i en annen tråd enn spilltråden (tråd 3 av 87; spilltråden skrev videre i loggen i tre sekunder etterpå). Det
+    skjedde idet en AI-spiller begynte å handle (turen gikk videre 0,1 s før). Adressen finnes ikke i noen av de
+    tolv eldre krasjdumpene, som alle er i spilltråden. Årsak ukjent.
+  - **Ingen autosave ble skrevet den dagen**, verken før oppdraget eller ved de ni turstartene. Dagen før skrev
+    spillet autosave ved hver turstart. Årsak ukjent; moden rører ikke autosave hos verten.
+  - **Forsinkelsen er målt.** Verten bruker 20 ms på å gi fra seg en oppdatering ved 2000 bilder og 75 ms ved 3700.
+    Klientens spill bruker 0,3–0,5 s og 0,9–1,0 s fra varselet til bildene er inne. Oppdraget startet på bilde 1946,
+    for strategidelen av historikken følger med inn i oppdraget, og vokste med om lag 180 bilder i minuttet.
+    Spillets delvise historikk er en binær forskjell mot hele historikken slik den sist ble sendt
+    (`BaseHistoryData`, `eGDT_HistoryDelta`), og mottakeren tar den imot som en hel historikk
+    (`ProcessIncomingHistory`). Arbeidet hos mottakeren følger derfor historikkens lengde, ikke det som er nytt.
+    Om tiden går med på linja eller i klientens spill, er ikke skilt ennå.
+  - **Skudd samtidig:** vertens spiller måtte vente på klientens skudd før sitt eget ble vist. Spillet legger det en
+    ny handling viser, etter alt som allerede vises; bare spillerens flytt starter med en gang
+    (`bVisualizationOrderIndependent`).
+  - **«Bare Resisted» på mind control:** moden rører ikke terningkastene. Testen avgjøres i vertens spill.
+  - **Bygget etter testen, bygg 151914Z (ikke testet):**
+    - **En spillers egen handling vises ved siden av den andre spillerens** (`ShowSideBySide`, fra
+      `OnPreBuildContext`, `bPlayersActSideBySide`): en evne spilleren selv har valgt, får spillets merke for å
+      starte med en gang når alt som vises er det den andre spilleren har bestilt, og ikke gjelder de samme
+      enhetene (soldaten, målet, de andre den treffer). Fiendens tur, reaksjonsskudd, filmer, samme spillers
+      handlinger etter hverandre og to handlinger mot samme enhet går som før.
+    - **Måling som skiller linja fra klientens arbeid:** verten logger hvor mange byte og deler hver oppdatering
+      er (`OutDataSize`), og klienten melder med bekreftelsen hvor lenge bildet som tok imot oppdateringen hadde
+      kjørt, og når nettverkslaget sist fikk mer av den (`WatchIncomingUpdate`, `HandleWatchUpdate`).
+    - **Forsøk: oppdragets bilder ett og ett** (`CoopFrameSync 1` i vertens konsoll, `bFrameSync` i ini-en, står
+      av). Verten sender hvert nytt bilde som en egen spilltilstand (`SendGameState`, som spillets flerspillerlobby
+      bruker for en spillers utrustning), og klienten legger dem i historikken selv (`HandleReceiveGameState`).
+      Hva spillets nettverkslag gjør med en slik tilstand hos mottakeren, er ikke kjent. Klienten melder hvordan
+      det gikk med hver bekreftelse. Går det galt, eller slås det av midt i et oppdrag, sender verten oppdraget på
+      nytt som helhet (klientens spill laster det én gang til), og resten går på spillets egen måte: spillets
+      nettverkslag teller selv hvilke bilder mottakeren har, og har ikke sett de som gikk ett og ett.
+- **Andre økt 06.12.2026** (16:21–16:32, begge på 151914Z, lest fra vertens logg og krasjdumpen):
+  - **Samme krasj igjen, og årsaken er modens.** Samme adresse (`XCom2.exe+0x4ce235`, lesing av 0xE0), igjen i en
+    annen tråd enn spilltråden, og begge gangene mens spilltråden sto i modens `SendPartialHistory`, en tidel etter
+    at fiendens tur hadde begynt med et trekk. Begge gangene telte historikken én tilstand mer enn nyeste indeks
+    («frames=3317» ved indeks 3315). Spillet bygger trekk som kan avbrytes i en egen tråd
+    (`X2GameRuleset.LatentSubmitGameStateContext`, `BuildingLatentGameState`), og nekter selv å lagre mens det
+    pågår (`X2TacticalGameRuleset.IsSavingAllowed`). Å sende historikken leser den på samme måte. Oppdateringene i
+    oppdrag gikk ut 0,1 s etter en endring fra 05.12 (før 0,5 s), og det er akkurat da turens første trekk bygges.
+    **Rettet:** verten venter med å sende mens reglene bygger (`HistoryBeingBuilt`, `SendWhatWaited` fra
+    `TacticalFrame`), både oppdateringer og hele oppdraget. Selve krasjet ligger i spillets egen kode; at de to
+    møttes, er lest ut av to logger og to dumper.
+  - **Målingene kom:** en oppdatering etter spillets egen måte var 264–306 KB i 430–500 deler ved 3300 bilder, for
+    noen få nye bilder. Av klientens 0,5–0,8 s gikk 0,3–0,6 s med til at dataene kom fram og om lag 0,2 s i bildet
+    som tok dem imot. Det er altså mest overføring, og den følger hele historikkens størrelse. Forsøket med bilder
+    ett og ett (`CoopFrameSync 1`) ble ikke prøvd.
+  - **Skudd side om side virket én gang i loggen** («StandardShot by soldier 445 is shown beside 5 of ALIEN 2's
+    actions»); spilleren sa det gikk jevnere.
+  - **«Echo2k's game did not do that» hos klienten: funnet og rettet.** Verten sendte årsaken som tekst, og et
+    tomt navn blir teksten «None», ikke «». Klienten sammenlignet med «», så **hver ordre verten utførte ble lest
+    som avslått** siden steg 2 ble bygget: meldingen kom hver gang, siktets kamera og stilling ble tatt ned under
+    skuddet som skulle vises (`ReleaseRefusedAim`), og neste ordre ventet ikke på resultatet. Verten sender nå «»
+    for utført, og klienten godtar også «None» (`AnswerOrder`, `HandleOrderResult`). De andre svarene (forespørsler,
+    oppdrag) har et eget ja/nei-felt og var ikke rammet.
+  - **«OPPONENT LEFT» hos klienten ved oppdragets start:** spillets egen flerspillermelding. Klienten dro til
+    Skyrangeren i samme øyeblikk som vertens melding kom, og hørte vertens lukking av forbindelsen først på
+    overgangskartet, med en ny spillerkontroller som ennå ikke overså nettverksmeldinger. **Rettet:** klienten
+    venter `SkyrangerLeaveSeconds` på Avengeren, tar ned resten av forbindelsen og drar så (`LeaveForSkyranger`).
+    Lest ut av spillets kode.
+  - **Mind control «bare Resisted»:** spillets egne tall. Sektoidens Mindspin treffer med 75 + psi (40) − soldatens
+    vilje prosent, og av fem utfall er bare det øverste mind control, og det veies ned når viljen er høyere enn
+    psi. Med vilje 50 er det om lag 65 % treff og 10 % mind control per forsøk; med vilje 70 er det 45 % og 4 %.
+  - **Nedslippet fra Skyrangeren hos klienten** (ønsket i samme melding, bygget, ikke testet): moden spiller
+    spillets egen film etter innlastingen, i XCOMs første tur (`XComCoop_WatchReplayMgr`, tilstanden `DropIn`).
+    Filmens kart strømmes inn som spillet gjør det (`StreamDropInMaps`), og de tre handlingene spillet legger sist
+    i oppdragets første bilde bygges av en kontekst som ikke ligger i historikken (`XComCoop_DropInContext`) og
+    legges inn for visning (`BuildDropIn`). Vertens bilder venter i historikken til filmen er over. Filmen bruker
+    egne figurer, så troppen står der vertens spill har den etterpå. Av: `bClientGetsDropIn=false` (vertens
+    innstilling gjelder for begge).
+- **Ikke bygget:**
+  - Skyrangeren på hjemturen hos klienten. Klienten står i oppdraget til verten er tilbake på Avengeren, og passerer
+    overgangskartet på et par sekunder. Landingen på Avengeren kommer med etterrapporten.
+  - Skjermen med byttet (Loot Recovered) og forfremmelse rett fra etterrapporten hos klienten.
+  - Bånd-ikonet på Avengeren står et annet sted hos klienten enn hos verten. Ikonet følger soldatens figur på
+    Avengeren (`UIAvengerHUD_SoldierStatusIndicatorContainer`), og hvert spill plasserer figurene selv. Hvorfor
+    figuren hos klienten står i et mørkt rom, er ikke undersøkt.
+
+**Steg 6: troppen velges sammen** (bygget 04.12.2026, protokoll 14, ikke testet):
+- Ønsket etter testen 03.12.2026: klienten skal være med på troppvalget, og troppen deles i to sider, så hver spiller
+  velger soldater og utstyr på sin side. Forbildet er spillets eget troppvalg for Chosen-angrepet på Avengeren, der
+  spilleren velger to tropper etter hverandre.
+- **Verten:** troppvalget er spillets eget. Er oppdraget for begge (knappen fra steg 4 står på TOGETHER), sier verten
+  fra til klienten (`ShareSquadSelect`, `XComCoopSquadSelect`) med oppdraget, sin historikkindeks og klientens plasser.
+  Bytter verten til ALONE, lukkes klientens kopi, og omvendt.
+- **Delingen:** plassene i den rekkefølgen skjermen viser dem (`UISquadSelect.SlotListOrder`), delt på midten. Venstre
+  halvdel er vertens, høyre klientens. Ved oddetall har verten, som starter oppdraget, én plass mer
+  (`ComputeClientSquadSlots`). Med 4 plasser er det 2 + 2, med 5 er det 3 + 2, med 6 er det 3 + 3.
+- **Klienten:** når vertens oppdatering med oppdraget og troppen er kommet og spillet står på Avenger-oversikten eller
+  jordkloden, åpner det en kopi av troppvalget (`TryOpenSquadSelectCopy`, `XComCoop_UISquadSelect`). Står spilleren et
+  annet sted (Armory, et rom), kommer en melding, og kopien åpner når spilleren er tilbake.
+  - Kopien er spillets egen skjerm med soldatene som går fram, men den leser bare: den fyller ikke troppen, tømmer
+    ingen ryggsekker og lagrer ingenting. Det har vertens spill gjort.
+  - Vertens plasser er låst (ingen EDIT, DISMISS eller utstyr). Klientens egne virker som vanlig: DISMISS, velge en
+    soldat fra listen, EDIT til Armory, våpen og utstyr.
+  - En plass som fylles eller tømmes, er en tilstand hos klienten med eget navn («XComCoop: squad slot»). Den går til
+    verten som en forespørsel (`SquadSlot`) og blir stående hos klienten til vertens versjon kommer, som alt annet
+    klienten gjør på Avengeren (fase 3). Utstyr går som Armory-forespørslene fra fase 3, steg 4.
+  - LAUNCH er byttet ut med READY (`XComCoopSquadReady`): verten ser at klienten er klar, men kan skyte opp når som
+    helst. Knappene som endrer hele mannskapet (gjør utstyr tilgjengelig, Recovery Boost), finnes bare hos verten.
+  - Lukker spilleren kopien, åpner den igjen med SQUAD SELECT på CO-OP-skjermen eller `CoopSquad` i konsollen.
+- **Verten gjør klientens valg** gjennom sin åpne skjerm, slik skjermen selv gjør det (`XComCoop_Requests.SetSquadSlot`:
+  skjermens egen kopi av hovedkvarteret, så `StoreGameStateChanges`). Verten sjekker at troppvalget er delt, at plassen
+  er klientens, at den fortsatt har det klienten så (først til mølla), og at soldaten kan dra (ikke såret, ikke allerede
+  i troppen, innenfor oppdragets ranggrenser). Etterpå tegner vertens skjerm troppen på nytt
+  (`RefreshSquadSelectAfterRequest`), også når klienten har byttet utstyr på en soldat i troppen.
+- **Vertens skjerm** har en stripe øverst (`XComCoop_UISquadSelectPanel`): hvem som står på klientens plasser, og om
+  klienten er klar. Klientens plasser er låst for verten mens klienten er med (`SquadSelectTick`,
+  `bHostLocksClientSquadSlots`); en tom plass kan begge fylle. Klientens kopi har samme stripe med sine egne ord.
+- **I oppdraget** styrer klienten soldatene som sto på dens plasser da troppen ble skutt opp (`SnapshotClientSquad`,
+  `PresetClientUnitIDs`, `AssignClientUnits`). Står ingen der, ser klienten bare på. Den gamle delingen (andre halvdel
+  av troppen) gjelder fortsatt når troppvalget ikke var delt.
+- **To tropper:** der spillet selv ber om to tropper (`SquadCount=2`: Chosen-angrepet på Avengeren, to tropper på
+  fem), velger verten begge på sitt troppvalg, og troppvalget deles ikke. I oppdraget er den første troppen vertens
+  og den andre klientens (`OnMissionStart`, `XComHQ.AllSquads[1]`).
+- **Ikke delt:** et oppdrag klienten selv har valgt (steg 4) velger klienten troppen til alene, og den deles på den
+  gamle måten. Ønske videre: at klientens valg av oppdrag åpner vertens troppvalg, og at klienten velger sin egen
+  tropp i Chosen-angrepet.
+- **Samme soldat valgt av begge i samme øyeblikk:** vertens plass beholder soldaten, og klientens tømmes
+  (`DropDoubleSquadPick`).
+- Usikkert til det er sett i spillet: at kopien åpner og lukker pent (soldatene går fram og ut med spillets egne
+  hendelser; skjermen vises uansett etter `SquadSelectWalkupSeconds` og lukkes uansett etter
+  `SquadSelectCloseSeconds`), hvor stripen og READY havner på skjermen, og at låsen hos verten ikke forstyrrer.
+- Innstillinger: `bSharedSquadSelect`, `bHostLocksClientSquadSlots`, `SquadSelectCloseSeconds`,
+  `SquadSelectWalkupSeconds`, `SquadSelectPanelRefreshSeconds`. Konsoll: `CoopSquad`. `bSharedSquadSelect=false`
+  gir troppvalget slik det var 03.12.2026.
+
+**Eget kamera per spiller** (bygget 04.12.2026, bygg 203023Z; skudd, valg av soldat og hacking i bygg 205824Z; ikke
+testet):
+- Ønsket etter testen 03.12.2026: «soldatene skal bare påvirke de som bruker dem». Verten fikk kameraet dratt til alt
+  klientens soldater gjorde, og klienten til vertens.
+- **Spillets egen bryter:** en handling vises med et tre av `X2Action`. De som tar kameraet (kameraet som følger en
+  flytting, actionkameraet på et skudd, blikket mot en soldat før en evne), lar det være når handlingen er merket
+  `bNewUnitSelected`. Spillet setter merket på alt som vises når spilleren velger en annen soldat eller bekrefter
+  neste evne (`HandleNewUnitSelection`): «spilleren har gått videre». Merket kan bare skrives av `X2Action` og
+  underklassene, så moden har en liten hjelpeklasse som setter det på én handling om gangen (`XComCoop_QuietAction`).
+- **Hva som merkes** (`IsOtherPlayersAction`): rammer der en soldat den andre spilleren styrer, bruker en evne, i en
+  hendelseskjede som startet med en slik evne. Det er ordren selv og det soldaten gjør som følge av den. Ikke merket:
+  - overwatch-skudd, som spillet viser med en egen sekvens av kameraer og sakte film (`X2ReactionFireSequencer`)
+    som merket ikke når;
+  - filmer (`X2Action_PlayMatinee`): en film uten kamera blir stående, se pod-frysen over;
+  - det en soldat gjør på grunn av fienden eller turen;
+  - fiendens handlinger og en pod som våkner. De vises hos begge.
+- **Verten:** rett etter at verten har utført klientens ordre (`ProcessOrderQueue`, `ShowOrderQuietly`), kjøres
+  visningslederens eget tikk én gang ekstra (`VisMgr.Tick(0)`, slik spillets avspilling gjør), så rammene får
+  handlingene sine. De merkes før noen av dem har kjørt (`QuietOtherPlayersActions`). I tillegg:
+  - Roten i visningstreet merkes. Spillet lar bare spilleren flytte kameraet mens noe vises, når den er merket
+    (`X2Camera_FollowMouseCursor.ShouldScrollCamera`).
+  - Når alt er vist, velger spillet vertens soldat på nytt (`XComTacticalController.OnVisualizationIdle`): markøren og
+    kameraet går tilbake til den, og et åpent sikte lukkes. Spillet hopper over det når spilleren selv byttet soldat
+    under visningen (`bManuallySwitchedUnitsWhileVisualizerBusy`). Moden setter det flagget, og spillet tar det ned
+    igjen selv.
+  - Evnelinjen, mållisten og den blå flyttegrensen tegnes på nytt fra kampanjen slik den er nå
+    (`RefreshHudForOtherPlayer`), siden valget på nytt ikke lenger gjør det. Ikke under et åpent sikte.
+- **Klienten:** rett etter at vertens rammer er lagt inn (`XComCoop_WatchReplayMgr.StepHostFrames`), merkes
+  handlingene på samme måte. I tillegg:
+  - Avspillingen velger soldaten som flytter seg (`X2Action_MoveBegin.Init`). Det tok klientens valg, markør og
+    kamera til vertens soldat, og for klientens egen soldat tok det bort kameraet som følger flyttingen. Mens en slik
+    flytting venter på å begynne, er opplæringsflagget på, og da velger spillet ingen (`GuardActions`, som for filmene).
+  - Rammene legges alltid inn med opplæringsflagget av, så ingenting bygges på opplæringens måte (en evakuering
+    viser der opplæringens sluttfilm og ingenting annet).
+  - **Ordre mens verten handler** (`bClientOrdersWhileHostActs`): ordremodusen blir stående når rammene som kommer,
+    bare er vertens soldater i arbeid og bokføringen som følger med (`FramesKeepOrders`, `NeedsPlayersEyes`). Alt annet
+    ses først, som før: fienden, en pod, oppdragets skript, turen, klientens egne soldater. Etter en egen ordre får
+    klienten gi neste så snart ingenting av dens eget vises lenger (`IsShownForOrders`), selv om vertens soldater
+    fortsatt går.
+- **Skudd sperrer ikke for den andre** (bygg 205824Z). Mens et skudd vises, tar ikke spillet imot nye evner, bytte av
+  soldat eller flytting: visningslederen spør hver handling som går (`VisualizerBlockingAbilityActivation`), og
+  `X2Action_Fire` svarer ja. Svaret hører til handlingens klasse, så moden har sin egen (`XComCoop_Action_Fire`), som
+  svarer nei når økten har merket skuddet som den andre spillerens. Evnemalene sier hvilken klasse skuddet vises med
+  (`ActionFireClass`); `XComCoop_Templates.Patch` setter modens inn der spillets egen sto, når spillet starter.
+  - Ikke nærkamp: når et nærkampangrep blir kontret, finner spillet angriperens handling på eksakt klasse
+    (`X2Action_ApplyWeaponDamageToUnit`, `FindParentOfType`). Og ikke evner med sin egen skuddhandling (flammekaster,
+    Saturation Fire, Faceoff, grapple). De sperrer som før.
+  - Det spilleren gjør mens den andres skudd vises, sjekkes mot kampanjen slik den er (`Validate`): et skudd mot en
+    fiende den andre nettopp drepte, blir ikke noe av.
+- **Spillet velger ikke klientens soldater hos verten** (bygg 205824Z). Spillet valgte neste soldat som kan handle
+  to steder: når alt er vist og soldaten under kontroll er ferdig (`XComTacticalController.OnVisualizationIdle`), og
+  når reglene ser etter en soldat med handlinger igjen (`X2TacticalGameRuleset.ActionsAvailable`). Hvert valg flyttet
+  vertens markør og kamera til soldaten før `GuardHostSelection` rakk å ta det bort. Når vertens soldater var ferdige,
+  skjedde det etter alt klienten gjorde. Begge stedene spør spillerobjektet (`XGPlayer`), og ingenting annet kan
+  settes mellom, så moden har sitt eget (`XComCoop_XGPlayer`), satt inn med `ModClassOverrides` i
+  `Config/XComEngine.ini`. Det utelater soldatene verten holdes unna (`HostKeepsOffUnit`) fra spillets egen blaing
+  (`GetUnits`), og gir verten neste av sine egne når reglene foreslår en av klientens. Bare én mod kan stå i stedet
+  for en klasse; en annen mod som bytter ut `XGPlayer`, kolliderer med denne. `GuardHostSelection` står igjen for det
+  verten velger med et klikk.
+- **Ikke løst:**
+  - Overwatch-skudd mot den andre spillerens soldat vises hos begge.
+  - En evakuering med den andre spillerens soldat vises med tauet, uten kamera.
+  - Nærkamp og evner med egen skuddhandling sperrer fortsatt for den andre mens de vises.
+- **Prøvd alene 04.12.2026 (bygg 205824Z, et oppdrag startet uten kompisen):** spillet lastet oppdraget, og brukeren
+  kunne bytte mellom soldatene som vanlig. Loggen sier «684 abilities show their shot with the co-op shot action».
+  Loggen sier ikke hvilken klasse spillerobjektet har; fra bygg 211804Z skriver `XComCoop_XGPlayer.Init` «the game's
+  player object is the co-op one» når byttet har tatt.
+- Usikkert til det er sett i spillet: at merkingen kommer før handlingene kjører hos verten (loggen sier
+  «N actions are shown without this player's camera»), at vertens sikte blir stående, at klientens ordremodus tåler
+  at rammer legges inn under den (HUD-en, flyttegrensen), og at spillet virkelig bruker `XComCoop_XGPlayer`
+  (se logglinjen over).
+- Innstillinger: `bQuietOtherPlayersActions` (false = som 03.12.2026), `bClientOrdersWhileHostActs` (false = klienten
+  venter på alt verten gjør), `bOtherPlayersShotsDontBlock` (leses ved oppstart) og `bHostKeepsOffClientSoldiers`.
+
+**Hacking og plyndring** (bygget 04.12.2026, bygg 205824Z, protokoll 15; avbryt i bygg 211804Z; ikke testet):
+- Før: hack-skjermen og plyndringsvinduet for klientens soldat åpnet hos verten, som valgte og kvitterte.
+- **Hvordan spillet hacker:** to evner. Den første (Hack, GREMLIN-en, Haywire, SKULLJACK) koster ingenting ennå; det
+  den viser, er en handling som åpner hack-skjermen og venter på spilleren (`X2Action_Hack`, uten tidsgrense). Der
+  velger spilleren belønning og starter, og skjermen sender inn den andre evnen, som fullfører. Reglene leser
+  belønningen og sjansene rett fra den åpne skjermen (`FinalizeHackAbility_BuildGameState`), og skjermen viser
+  terningkastet i det den har sendt inn.
+- **Skjermen åpner bare hos eieren.** Hos den andre spilleren tas handlingen med skjermen ut av det som vises, og en
+  markør står i stedet (`HideOtherPlayersHack`, fra `QuietOtherPlayersActions`). Spillets egen flerspiller gjør det
+  samme («only run the X2Action_Hack on the player that is performing the hack»).
+- **Verten, egen soldat:** spillets egen flyt, urørt.
+- **Klienten, egen soldat:** skjermen er spillets egen. Den tar imot spilleren fordi opplæringsflagget er på mens
+  den er oppe (`GuardActions`, `IsOwnHack`); i en vanlig avspilling starter den hackingen selv. Det skjermen sender
+  inn, kommer til avspillingen som alt annet fra HUD-en. `SubmitHackChoice` sender belønningen og terningkastet til
+  verten (`XComCoopHack`), og skjermen viser det samme kastet.
+- **Verten fullfører** med klientens belønning og kast (`HandleHackChoice`, `DoHackChoice`). Reglene leter etter en
+  hack-skjerm i skjermstakken; verten har ingen, så en stedfortreder legges der mens innsendingen pågår: en
+  hack-skjerm som aldri åpnes, med tallene den ekte ville hatt. Har verten sin egen hack-skjerm åpen akkurat da,
+  venter klientens hacking til den er lukket. Er reglene opptatt, venter den som en ordre (`OrderQueueSeconds`).
+  Nektes den, får klienten beskjed som for en ordre.
+- **Terningen er klientens** i dette ene tilfellet: skjermen viser kastet før noe svar kunne ha kommet. Skal verten
+  kaste, må klienten ha en egen hack-skjerm som venter på svaret.
+- **Klienten kan avbryte** (ønsket av brukeren 04.12.2026, bygg 211804Z). Spillets hack-skjerm har ingen avbryt mens
+  en avspilling går (`UIHackingScreen.CanCancel`), og klientens spill viser vertens oppdrag som en avspilling. Svaret
+  hører til skjermens klasse, så moden har sin egen (`XComCoop_UIHackingScreen`, satt inn med `ModClassOverrides`),
+  som tillater avbryt for klientens egen soldat (`OwnsHackScreen`). Derfra går det spillets egen vei: knappen, Esc
+  og høyre museknapp kaller `OnCancel`, som sender inn evnen som avbryter hackingen. `SubmitHackChoice` sender den til
+  verten, som utfører den (`HackAbilityRole`). Som i spillet ellers: ikke etter at hackingen er startet, og ikke
+  for SKULLJACK.
+- **Det den fullførte hackingen viser,** legger spillet rett etter hack-evnen, og tar for gitt at den fortsatt vises.
+  Hos den andre spilleren er den vist for lenge siden. `XComCoop_Templates` bytter derfor flettefunksjonen i
+  evnemalene med en som gjør det samme og ellers bruker den vanlige plassen. Evnene finnes på navnet hack-evnene
+  oppgir (`FinalizeAbilityName`): i bygg 205824Z ble de sammenlignet på selve funksjonen, og loggen fra brukerens
+  prøve viste at bare én av dem da ble byttet («1 hack abilities»).
+- **Plyndring:** byttet tas når tilstanden lages; vinduet er bare en kvittering som soldatens handling venter på
+  (`X2Action_Loot`, uten tidsgrense). Hos spilleren som ikke eier soldaten, lukkes det av seg selv
+  (`XComCoop_UILootListener`), slik spillet selv gjør i en avspilling.
+- Usikkert til det er sett i spillet: at klientens hack-skjerm tar imot mus og taster under avspillingen, at
+  stedfortrederen blir funnet av reglene, at markøren kan settes inn i visningstreet (`ReplaceNode`), og at spillet
+  bruker modens hack-skjerm (da har klientens skjerm en avbryt-knapp).
+- Innstillinger: `bOwnerDecidesHacks` (false = skjermen åpner hos verten for alle, som 03.12.2026),
+  `bOtherPlayersLootWindowCloses`, `OtherPlayersLootCloseSeconds`.
+
+**Kartbytter** (bygget 02.12.2026):
+- Øktens tidtakere går på en actor i kartet og dør med det (`XComCoop_Timers`). Fase 5 bytter kart på egen hånd, og på
+  et kart ingen har satt en tidtaker på, kjører ingenting av moden før det kommer noe over nettet.
+- En tikk som overlever kartene (`XComCoop_Interaction`, en `Interaction` i spillets viewport, lagt inn én gang) ser
+  etter nytt kart (`GlobalTick`) og setter i gang igjen det tilstanden trenger (`OnMapChanged`): livstegnene, forsøkene
+  på å koble til igjen, og lastingen av en kampanje som kom rett før kartet byttet (`bEnterCampaignPending`).
+- Usikkert til det er sett i loggen («the tick that outlives maps is in place», «on a new map»): at spillet tikker
+  egne interactions slik motoren vanligvis gjør.
+
+Innstillinger for steg 2–5 i `XComCoop.ini`: `bWatcherGetsSoldiers`, `OrderTimeoutSeconds`, `OrderQueueSeconds`,
+`bHostKeepsOffClientSoldiers`, `bSharedEndTurn`, `TacticalTickSeconds`, `bMissionsTogetherByDefault`,
+`TogetherStartWaitSeconds`, `TogetherGoTimeoutSeconds`, `bExtraSoldierToMissionStarter`, `bLeaveMissionBeforeCampaign`,
+`bTransferUnitsOnDisconnect`, `TacticalPanelRefreshSeconds`, `MapCheckSeconds`. Protokoll 13.
+Konsoll: `CoopSoldier`, `CoopEndTurn`, `CoopForceEndTurn` (vert), `CoopTogether`, `CoopWatchMission`.
 
 ### Fase 6: Bli med underveis og balanse
 Skyranger-forsterkning, GTS Rapid Deployment, Hot Drop, ADVENT-skalering, kostnader.
