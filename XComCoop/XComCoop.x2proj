@@ -160,6 +160,8 @@ Found a bug or have an idea? [b]Leave a comment below![/b] Say what happened and
     <Content Include="Src\XComCoop\Classes\XComCoop_UILobby.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_UILootListener.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_UIMissionResult.uc" />
+    <Content Include="Src\XComCoop\Classes\XComCoop_UIMissionSummary.uc" />
+    <Content Include="Src\XComCoop\Classes\XComCoop_UIDropShipBriefingEnd.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_UIMissionSummaryListener.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_UIResistanceReport.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_UIResistanceReport_ChosenEvents.uc" />
@@ -170,6 +172,7 @@ Found a bug or have an idea? [b]Leave a comment below![/b] Say what happened and
     <Content Include="Src\XComCoop\Classes\XComCoop_UISquadSelectListener.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_UISquadSelectPanel.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_UITacticalPanel.uc" />
+    <Content Include="Src\XComCoop\Classes\XComCoop_UITacticalHUD_MouseControls.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_Util.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_WatchReplayMgr.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_XGPlayer.uc" />

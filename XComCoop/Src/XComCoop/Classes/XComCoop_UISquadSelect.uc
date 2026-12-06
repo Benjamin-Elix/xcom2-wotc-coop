@@ -33,6 +33,9 @@ class XComCoop_UISquadSelect extends UISquadSelect dependson(XComCoop_Session);
 var string LastSquadSignature;
 // CloseScreen has run: the walk away plays, or its fallback timer waits.
 var bool bClosing;
+// The host launched the mission (CloseForLaunch): the soldiers walk to the Skyranger, and the Geoscape
+// comes next.
+var bool bLaunchedByHost;
 
 // The READY button: the small line and the large one, before and after it is pressed.
 var localized string strReadyOffTitle;
@@ -520,13 +523,68 @@ simulated function CloseForHost()
 	CloseScreen();
 }
 
+/// The session: the host has launched the mission. As in the host's game (UISquadSelect.CloseScreen with
+/// bLaunched): the soldiers turn and walk to the Skyranger ('PreM_GoToDeparture'), or to the Avenger's
+/// defence when the mission needs no flight. The screen goes when that is over ('PreM_Exit',
+/// GoToGeoscape), or after SquadSelectLaunchCloseSeconds. On 06.12.2026 the client's soldiers walked away
+/// as when squad select is backed out of. Nothing of the campaign changes here: the host's game sends the
+/// Skyranger.
+simulated function CloseForLaunch()
+{
+	local XComGameState_MissionSite MissionState;
+
+	if (bClosing)
+	{
+		return;
+	}
+	if (Movie.Stack.GetCurrentScreen() != self)
+	{
+		Movie.Stack.PopUntil(self);
+	}
+	bClosing = true;
+	bLaunchedByHost = true;
+	// The game's own flag for this: no input, and the camera is left alone (OnReceiveFocus).
+	bLaunched = true;
+	MissionState = GetMissionState();
+	if (MissionState != none && MissionState.GetMissionSource() != none && !MissionState.GetMissionSource().bRequiresSkyrangerTravel)
+	{
+		`XCOMGRI.DoRemoteEvent('PreM_GoToAvengerDefense');
+	}
+	else
+	{
+		`XCOMGRI.DoRemoteEvent('PreM_GoToDeparture');
+	}
+	if (`HQPRES != none)
+	{
+		`HQPRES.m_kAvengerHUD.NavHelp.ClearButtonHelp();
+	}
+	Hide();
+	SetTimer(class'XComCoop_Config'.default.SquadSelectLaunchCloseSeconds, false, nameof(GoToGeoscape));
+}
+
 /// The end of the walk away (OnRemoteEvent, 'PreM_Exit'), or the fallback timer: the screen goes.
-/// Nothing of what the game's own does here to the mission (cancelled, or the Skyranger sent).
+/// Nothing of what the game's own does here to the mission (cancelled, or the Skyranger sent). After
+/// the host's launch, on to the Geoscape for the Skyranger's flight (Session.FollowSkyrangerFlight).
 function GoToGeoscape()
 {
+	local XComGameState_MissionSite MissionState;
+	local bool bFlight;
+
 	ClearTimer(nameof(GoToGeoscape));
 	if (!Movie.Stack.IsInStack(self.Class))
 	{
+		return;
+	}
+	if (bLaunchedByHost)
+	{
+		MissionState = GetMissionState();
+		bFlight = MissionState == none || MissionState.GetMissionSource() == none || MissionState.GetMissionSource().bRequiresSkyrangerTravel;
+		`XCOMGRI.DoRemoteEvent('CIN_UnhideArmoryStaff');
+		Movie.Stack.Pop(self);
+		if (bFlight)
+		{
+			class'XComCoop_Session'.static.Get().FollowSkyrangerFlight();
+		}
 		return;
 	}
 	// Show the armory staff again now that this is done.

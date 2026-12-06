@@ -654,7 +654,8 @@ steg 6, rettingene etter testen, «eget kamera per spiller», «hacking og plynd
 05.12.2026: troppvalg sammen, to oppdrag (ett tapt, ett vunnet), og veien hjem virket; rettingene etter de to
 øktene er bygg 222051Z, der klientens del ikke er testet, se «Testen 05.12.2026» under steg 5; Skyrangeren og
 etterrapporten hos klienten er bygg 225610Z, ikke bekreftet, se «Skyrangeren og etterrapporten» samme sted; rettingene
-etter testene 06.12.2026 er bygg 154730Z, ikke testet, se «Testen 06.12.2026» og «Andre økt 06.12.2026»):
+etter testene 06.12.2026 er bygg 172702Z, ikke testet, se «Testen 06.12.2026», «Andre økt 06.12.2026» og «Tredje økt
+06.12.2026: to kopier på én PC»; brukerens sju ønsker fra den økta er bygg 182152Z, ikke testet, se samme sted):
 1. **Klienten ser på vertens oppdrag.** Bygget 02.12.2026, se under. Å laste oppdraget og se oppdateringene virket i
    testen; å komme tilbake til Avengeren er ikke prøvd (se «Slutten av et oppdrag» under steg 5).
 2. **Klienten styrer sine soldater.** Troppen deles, klienten kan bare velge sine. Når klienten bruker en evne, går valget
@@ -1106,8 +1107,8 @@ klientens finnes ikke; rettingene er bygg 214258Z, protokoll 15, ikke testet):
     i en annen tråd enn spilltråden (tråd 3 av 87; spilltråden skrev videre i loggen i tre sekunder etterpå). Det
     skjedde idet en AI-spiller begynte å handle (turen gikk videre 0,1 s før). Adressen finnes ikke i noen av de
     tolv eldre krasjdumpene, som alle er i spilltråden. Årsak ukjent.
-  - **Ingen autosave ble skrevet den dagen**, verken før oppdraget eller ved de ni turstartene. Dagen før skrev
-    spillet autosave ved hver turstart. Årsak ukjent; moden rører ikke autosave hos verten.
+  - **Ingen autosave ble skrevet den dagen**, verken før oppdraget eller ved de ni turstartene. Spilleren hadde slått
+    av autosave selv. Dagen før skrev spillet autosave ved hver turstart, også i oppdrag sammen.
   - **Forsinkelsen er målt.** Verten bruker 20 ms på å gi fra seg en oppdatering ved 2000 bilder og 75 ms ved 3700.
     Klientens spill bruker 0,3–0,5 s og 0,9–1,0 s fra varselet til bildene er inne. Oppdraget startet på bilde 1946,
     for strategidelen av historikken følger med inn i oppdraget, og vokste med om lag 180 bilder i minuttet.
@@ -1148,8 +1149,15 @@ klientens finnes ikke; rettingene er bygg 214258Z, protokoll 15, ikke testet):
     møttes, er lest ut av to logger og to dumper.
   - **Målingene kom:** en oppdatering etter spillets egen måte var 264–306 KB i 430–500 deler ved 3300 bilder, for
     noen få nye bilder. Av klientens 0,5–0,8 s gikk 0,3–0,6 s med til at dataene kom fram og om lag 0,2 s i bildet
-    som tok dem imot. Det er altså mest overføring, og den følger hele historikkens størrelse. Forsøket med bilder
-    ett og ett (`CoopFrameSync 1`) ble ikke prøvd.
+    som tok dem imot. Det er altså mest overføring. Forsøket med bilder ett og ett (`CoopFrameSync 1`) ble ikke prøvd.
+  - **Hvorfor oppdateringene vokser** (regnet ut av vertens logg etterpå): størrelsen følger antall bilder siden
+    historikken sist ble sendt i sin helhet, ikke det som er nytt. Med ett til fire nye bilder var en oppdatering
+    43–81 KB rett etter at oppdraget ble sendt, 65–78 KB 170–190 bilder senere og 108–148 KB 600–740 bilder senere.
+    Tilpasset alle 62 oppdateringene i oppdraget: om lag 44 KB + 180 byte per bilde siden hele historikken + 1,6 KB
+    per nytt bilde (R² 0,78). På Avengeren var stigningen den samme. Spillets delvise historikk regner altså
+    forskjellen mot noe som vokser med alt siden siste hele sending, trolig grunnlaget `BaseHistoryData`.
+    Loggen sier fra 06.12.2026 hvor stort grunnlaget er og hvor langt nettverkslaget regner den andre siden
+    (`NetBaseInfo`), så neste test viser om grunnlaget står stille. Bilder ett og ett sender bare det nye.
   - **Skudd side om side virket én gang i loggen** («StandardShot by soldier 445 is shown beside 5 of ALIEN 2's
     actions»); spilleren sa det gikk jevnere.
   - **«Echo2k's game did not do that» hos klienten: funnet og rettet.** Verten sendte årsaken som tekst, og et
@@ -1173,9 +1181,93 @@ klientens finnes ikke; rettingene er bygg 214258Z, protokoll 15, ikke testet):
     legges inn for visning (`BuildDropIn`). Vertens bilder venter i historikken til filmen er over. Filmen bruker
     egne figurer, så troppen står der vertens spill har den etterpå. Av: `bClientGetsDropIn=false` (vertens
     innstilling gjelder for begge).
+- **Tredje økt 06.12.2026: to kopier på én PC** (17:28–18:11, bygg 161111Z, brukeren spilte begge; kopi to var
+  verten). To kopier av spillet kan nå kjøre samtidig (`.scripts\two-copies.ps1`, se notatet i skriptet).
+  - **Virket:** troppvalget delt, Skyrangeren på vei inn med soldatene i setene, ordre uten «did not do that»,
+    skudd side om side (én gang i loggen), etterrapporten hos klienten med riktig tropp (men først når verten var på
+    Avengeren), og det lange oppdraget i tre deler (Lost and Abandoned) fulgte klienten gjennom alle kartbyttene.
+  - **Funnet og rettet i bygg 172702Z (ikke testet):**
+    - *End Turn-knappen hos klienten gjorde ingenting.* Spillets knapper nederst til venstre (forrige/neste
+      soldat, End Turn) spiller bare en feillyd mens en opplæring går (`UITacticalHUD_MouseControls.OnAccept`), og
+      klientens spill viser vertens oppdrag med en opplæringsbehandler. Klienten sendte aldri «avslutt tur» i hele
+      økta. Nå bytter moden ut kontrollen (`XComCoop_UITacticalHUD_MouseControls`, `ModClassOverrides`), og de tre
+      knappene gjør det tastene gjør (`OnClientHudButton`).
+    - *Klienten kunne ikke flytte neste soldat før den første sto stille, og ikke trykke Tab mens en løp.*
+      Klienten tok bare ordre når ingenting av dens egne handlinger vistes. Nå gjelder spillets egen regel: ordre
+      under flytting, ikke under det som stopper handlinger (skudd, filmer, en pod som våkner:
+      `VisualizerBlockingAbilityActivation`). Soldaten som går, beholder kameraet til den er fremme eller spilleren
+      trykker Tab (`DeferredSelectID`, `TickOrderMode`). Bryter: `bClientOrdersDuringMoves`.
+    - *Slutten av oppdraget kom ikke fram* (boksen sa «WATCHING», ikke «MISSION COMPLETE»). Verten lukket
+      forbindelsen idet oppsummeringen kom, 8,5 s etter siste oppdatering, og bildene etter, med det som avslutter
+      kampen, ble aldri sendt. Nå holdes forbindelsen åpen mens oppsummeringen står (`OnMissionSummaryShown`), og
+      lukkes når den går (`EndMissionServer` fra `OnRemoved`). Bryter: `bHostKeepsMissionOpenOnSummary`.
+    - *Forbindelsen falt og verten tok klientens soldater* (det lange oppdraget). Filmen CIN_XP_27_Big_Bang (Bink,
+      14 s) stopper spillet helt mens den spiller, hos verten og hos klienten til hver sin tid. Verten sendte en
+      oppdatering på om lag 300 KB inn i klientens spill mens det sto stille, og nettverkslaget lukket
+      forbindelsen; verten tok den for tapt og tok over soldatene. Nå holder verten igjen oppdateringene når den
+      ikke har hørt fra klienten på `MirrorHoldSilenceSeconds` (5 s), og sender dem når klienten svarer igjen
+      (`OtherSideSilent`).
+    - *Nedslippet fra Skyrangeren ble aldri vist.* Filmens kart ble strømmet inn, men tilstanden for nedslippet
+      kjørte aldri (årsaken er ikke funnet). Nå kjører nedslippet inne i tilstanden `Watching` (`TickDropIn`), som
+      beviselig går, med logglinjer for hvert steg. Det samme gjelder filmen med Volk og Reaperne i Lost and
+      Abandoned: det er det oppdragets nedslipp (CIN_XP_LA_Reaper_Reveal).
+    - *Ingen stemme i Skyrangeren hos klienten.* Klienten spiller nå en av oppdragets replikker for Skyrangeren,
+      valgt slik spillet velger (`PlaySkyrangerVoice`, bryter `bSkyrangerVoice`). Verten og klienten trekker hver
+      sin.
+  - **Forklart, ikke feil i moden:** «OPPONENT LEFT» var rettet i bygget de brukte (kom ikke igjen). Lost and
+    Abandoned tar to tropper; den andre (klientens) er ikke på kartet i første del, så klienten hadde ingen
+    soldater som kunne handle der, og i andre del bare sine to mens verten hadde Mox. Nå lånes soldater (ønske 3).
+  - **Ønskene fra brukeren 06.12.2026, bygget samme dag** (bygg 174540Z for ønske 1, alle i bygg 182152Z; ingen er
+    testet, alt er lest ut av spillets kode). Brukeren godtok at det klientens skanning bringer, kan komme opp hos
+    verten midt i Armory (ønske 7).
+    1. **Slutten av oppdraget likt hos begge.** Når bildet som avslutter kampen er vist, viser klienten spillets
+       egen oppsummering (`XComCoop_UIMissionSummary`, uten plakatknappen; Continue lukker den bare), og reiser så
+       til Skyrangeren (`RideHome`) med skjermen for hjemturen (`XComCoop_UIDropShipBriefingEnd`: resultatet, mest
+       skade, lengst gått, replikken) og troppen i setene med ansiktene spillet velger for resultatet. Verten lytter
+       igjen så snart Avengeren går (`ListenWhenAvengerRuns`), så etterrapporten kommer samtidig. Tapt kampanje:
+       filmen og «tapt»-skjermen hos klienten (`NoteLossDue`, `TryShowLoss`). Brytere: `bClientGetsMissionSummary`,
+       `bClientRidesHome`, `bHostListensOnArrival`, `bClientGetsLoss`.
+    2. **Troppvalget.** Vertens LAUNCH betyr «jeg er klar» så lenge klienten ikke er det (`OnHostLaunchClicked`, også
+       X-knappen på kontroller), og oppdraget starter når begge er klare (`LaunchWhenBothReady`). Linjene øverst
+       viser hvem som er klar. Knappen «JOIN %PLAYER'S SQUAD SELECT» øverst på klientens Avenger-skjerm åpner kopien
+       (`UpdateJoinSquadButton`), og trykker klienten på oppdraget på kartet mens verten velger, åpnes kopien i
+       stedet for «MissionInProgress». Oppdrag med to tropper deles nå til å se på: verten velger begge, klienten
+       styrer den andre. Brytere: `bBothReadyToLaunch`, `bJoinSquadButton`.
+    3. **Lån av soldater** (`UpdateLentUnits`). Har en spiller ingen egne soldater med i kampen (spillets
+       `GetPlayableUnits`: på kartet, i live, ikke bevisstløs, blødende eller i stase), låner den andre bort
+       halvparten av sine, og beholder den største halvdelen og soldaten den har valgt. De går tilbake så snart en
+       av låntakerens egne er med igjen. Begge får en melding. Det gjelder også når alle ens soldater har falt eller
+       er evakuert. Lost and Abandoned: i første del låner verten bort halvparten til klienten; i andre del har
+       klienten sin tropp og verten Mox. Bryter: `bLendSoldiers`.
+    4. **Chosen-skjermen og stemmene.** Årsaken til den manglende skjermen står i klientens logg fra økt tre: «No
+       matinees found for prefix CIN_ChosenAssassinM1_Reveal». Filmene til en enhetstype strømmes bare inn i spillet
+       som lager enheten (`XComGameState_Unit.PostCreateInit`), altså hos verten, og det er filmen som åpner skjermen
+       med styrker og svakheter. Klienten strømmer nå inn filmkartene for nye enhetstyper selv, og bildene venter til
+       de er inne (`FramesWaitForFilms`, høyst `UnitFilmWaitSeconds`). Stemmene: verten sier fra om hver stemmelinje
+       som starter hos den (`ForwardMissionVoices`, bare stemmer og comm-link), og klienten sier den når den har vist
+       like langt og ingenting vises, med mindre dens eget spill har sagt den samme (`PlayHostVoices`). Hvorfor
+       akkurat Central-linjen etter hackingen manglet, er ikke funnet. Brytere: `bClientStreamsUnitFilms`,
+       `bClientGetsMissionVoices`.
+    5. **Gangen til Skyrangeren, flyturen og bildet.** Når verten starter, spiller klientens kopi av troppvalget
+       spillets egen gange om bord (`CloseForLaunch`, `PreM_GoToDeparture`), går så til jordkloden
+       (`FollowSkyrangerFlight`), og kameraet følger vertens Skyranger (`SyncFlightUI`, `FollowFlyingShip`).
+       Bildet i Skyrangeren: verten velger kartbiten mens den laster, og da er forbindelsen stengt. Klienten viser
+       derfor først spillets bilde for området (plot og biom, ellers spillets reservebilde), og vertens eget når
+       vertens oppdrag kan nås (`CMD_MISSION_IMAGE`, sendt før historikken). Det står bare kort før klienten laster.
+       Brytere: `bClientWalksToSkyranger`, `bFollowSkyrangerFlight`, `bClientMissionImage`.
+    6. **Skanningen hos klienten.** Mens verten skanner, står klientens jordklode på skannefart
+       (`FreezeClientTime`), så spillet viser radaren i skanneknappen og STOP-knappen, og lyden spilles når skanningen
+       starter. Tiden går fortsatt bare hos verten (`PreventGeoscapeTick`). Klientens STOP, eller Esc på kartet,
+       stopper vertens skanning, som når verten gjør det selv. Bryter: `bClientShowsHostScan`.
+    7. **Klienten skanner mens verten er inne i Avengeren.** Jordklodens klokke går uansett skjerm, så vertens spill
+       skanner i bakgrunnen (`StartBackgroundScan`). Spillet stopper en skanning med kartets knapp, som ikke finnes
+       inne i Avengeren, så moden stopper den selv (`HoldBackgroundScan`): når en melding, et oppdrag, et UFO-angrep
+       eller månedsrapporten kommer opp, når stedet er ferdig, når klienten stopper den, og når verten går til
+       jordkloden (da fortsetter skanningen der som vertens egen). Flyvninger venter fortsatt på vertens jordklode:
+       spillet snur kameraet mot jordkloden når Avengeren letter (`OnTakeOff`, `UIFocusOnEntity`), også midt i
+       Armory. Bryter: `bHostScansInBackground`.
 - **Ikke bygget:**
-  - Skyrangeren på hjemturen hos klienten. Klienten står i oppdraget til verten er tilbake på Avengeren, og passerer
-    overgangskartet på et par sekunder. Landingen på Avengeren kommer med etterrapporten.
+  - Flyvninger klienten velger mens verten er inne i Avengeren (se ønske 7). De venter på vertens jordklode.
   - Skjermen med byttet (Loot Recovered) og forfremmelse rett fra etterrapporten hos klienten.
   - Bånd-ikonet på Avengeren står et annet sted hos klienten enn hos verten. Ikonet følger soldatens figur på
     Avengeren (`UIAvengerHUD_SoldierStatusIndicatorContainer`), og hvert spill plasserer figurene selv. Hvorfor

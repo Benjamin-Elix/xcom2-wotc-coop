@@ -78,10 +78,19 @@ var bool bOnlyQuietLeft;
 var float GuardCheckTime;
 // The frame the player's ability bar was last drawn for while orders are given (WaitForPlayerInput).
 var int HudDrawnFrame;
-// The drop from the Skyranger (state DropIn): seconds in that state, and whether its actions are in for showing.
+// The drop from the Skyranger (TickDropIn): on, seconds since it began, and whether its actions are in for showing.
+var bool bDropInActive;
 var float DropInSeconds;
 var bool bDropInBuilt;
 var float DropInBuiltAt;
+// The films of the kinds of units that came with the host's frames (StreamUnitFilms): the kinds looked
+// at, the film maps asked for, those not loaded yet, how far the frames have been looked through, and
+// how long the frames have waited for the films.
+var array<name> FilmKindsSeen;
+var array<string> FilmMapsAsked;
+var array<string> FilmMapsLoading;
+var int FilmsScannedTo;
+var float FilmWaitSeconds;
 
 simulated event PostBeginPlay()
 {
@@ -132,16 +141,28 @@ simulated function StartWatching()
 	bActionGuard = false;
 	bFilmWaits = false;
 	bOnlyQuietLeft = false;
+	// The units on the map when it loaded had their films streamed in by the game's own load.
+	FilmKindsSeen.Length = 0;
+	FilmMapsAsked.Length = 0;
+	FilmMapsLoading.Length = 0;
+	FilmWaitSeconds = 0;
+	FilmsScannedTo = `XCOMHISTORY.GetNumGameStates() - 1;
 	StartReplay(`XCOMHISTORY.GetNumGameStates() - 1);
-	// The mission's first turn: the drop from the Skyranger first, as in the host's game.
+	// The mission's first turn: the drop from the Skyranger first, as in the host's game. Done in the state
+	// Watching (TickDropIn): in a state of its own (build 161111Z) it never ran, for a reason not found;
+	// the log of 06.12.2026 has the film's map streamed in and nothing after.
+	bDropInActive = false;
 	if (class'XComCoop_Session'.static.Get().ClientWantsDropIn() && StreamDropInMaps())
 	{
-		GotoState('DropIn');
+		bDropInActive = true;
+		DropInSeconds = 0;
+		bDropInBuilt = false;
+		DropInBuiltAt = 0;
+		// As for any film: the game selects no soldier meanwhile (GuardActions).
+		bActionGuard = true;
+		SetTutorialFlag();
 	}
-	else
-	{
-		GotoState('Watching');
-	}
+	GotoState('Watching');
 }
 
 // --- The drop from the Skyranger ---------------------------------------------------------------------
@@ -261,9 +282,55 @@ simulated function EndDropIn(string Why)
 			TacticalPres.HUDShow();
 		}
 	}
+	bDropInActive = false;
 	bActionGuard = false;
 	SetTutorialFlag();
-	GotoState('Watching');
+}
+
+/// Watching, every frame while the drop from the Skyranger is on: the film's map streamed in, then its
+/// actions put in for showing, then the film played. The host's frames that come meanwhile wait in the
+/// history (the session confirms them as always) and are put in when the film is over. Two limits, so
+/// that a film that does not come or does not end cannot hold the mission: DropInStreamSeconds for its
+/// map to be streamed in, DropInMaxSeconds for all of it.
+simulated function TickDropIn(float DeltaTime)
+{
+	if (DropInSeconds == 0)
+	{
+		`log("XComCoop_WatchReplayMgr: the drop from the Skyranger waits for its film to be streamed in",, 'XComCoop');
+	}
+	DropInSeconds += DeltaTime;
+	if (!bDropInBuilt)
+	{
+		if (!`MAPS.IsStreamingComplete())
+		{
+			if (DropInSeconds >= class'XComCoop_Config'.default.DropInStreamSeconds)
+			{
+				EndDropIn("its map was not streamed in; left out");
+			}
+			return;
+		}
+		if (!BuildDropIn())
+		{
+			EndDropIn("could not be put in for showing; left out");
+			return;
+		}
+		bDropInBuilt = true;
+		DropInBuiltAt = DropInSeconds;
+		class'XComCoop_Session'.static.Get().NoteDropInStarted();
+		return;
+	}
+	if (!class'XComGameStateVisualizationMgr'.static.VisualizerBusy())
+	{
+		// Not in the first moments: its first action may not have begun yet.
+		if (DropInSeconds - DropInBuiltAt >= class'XComCoop_Config'.default.MatineeCheckSeconds)
+		{
+			EndDropIn("shown");
+		}
+	}
+	else if (DropInSeconds >= class'XComCoop_Config'.default.DropInMaxSeconds)
+	{
+		EndDropIn("still playing; the mission goes on");
+	}
 }
 
 /// The host's mission is over: show the rest of it, then stop. With bNoMoreFrames the connection is
@@ -302,7 +369,21 @@ simulated function bool IsShownForOrders()
 	{
 		return true;
 	}
-	return bOnlyQuietLeft && class'XComCoop_Session'.static.Get().KeepsOrdersWhileHostActs();
+	if (bDropInActive || !class'XComCoop_Session'.static.Get().KeepsOrdersWhileHostActs())
+	{
+		return false;
+	}
+	if (bOnlyQuietLeft)
+	{
+		return true;
+	}
+	// The game lets its own player act while moves play, and holds the player back only for what blocks
+	// it (a shot, a film, a pod that wakes: XComGameStateVisualizationMgr.VisualizerBlockingAbilityActivation,
+	// which the HUD asks). The same here from 06.12.2026, when the client's player could not move a second
+	// soldier before the first had stopped. The soldier that is still moving is left alone
+	// (XComCoop_Session.NextOwnedUnitWithActions).
+	return class'XComCoop_Config'.default.bClientOrdersDuringMoves && !bFilmWaits
+		&& !`XCOMVISUALIZATIONMGR.VisualizerBlockingAbilityActivation();
 }
 
 simulated function bool IsCommanding()
@@ -364,6 +445,126 @@ simulated function StepHostFrames()
 	// camera alone, and a film or a move among the new frames is looked at.
 	class'XComCoop_Session'.static.Get().QuietOtherPlayersActions(From);
 	GuardActions();
+}
+
+// --- Films of units made during the mission ---------------------------------------------------------
+//
+// The game streams in the films of a kind of unit when such a unit is made (XComGameState_Unit.
+// PostCreateInit: AddStreamingCinematicMaps), and those of every unit on the map when a mission loads
+// (X2TacticalGameRuleset.AddCharacterStreamingCinematicMaps). A unit made during the mission is made in
+// the host's game; this game only gets its game state, so its films were never streamed in here. The
+// client's log of 06.12.2026 has "No matinees found for prefix CIN_ChosenAssassinM1_Reveal": the
+// Chosen's reveal is such a film, and it is the film that opens the screen with the Chosen's strengths
+// and weaknesses (X2Action_RevealAIBegin.OnRemoteEvent: CIN_ChosenRevealUIStart). The client's player
+// saw neither. So before frames go in, the films of every kind of unit in them are streamed in here,
+// and the frames wait until they are loaded, for at most UnitFilmWaitSeconds.
+//
+// Read from the game's code and that line in the log; not yet seen running (built 06.12.2026).
+
+/// True while the frames that have arrived wait for the films of their units.
+simulated function bool FramesWaitForFilms(float DeltaTime)
+{
+	local int Last, i;
+
+	if (!class'XComCoop_Config'.default.bClientStreamsUnitFilms)
+	{
+		return false;
+	}
+	Last = `XCOMHISTORY.GetNumGameStates() - 1;
+	if (FilmsScannedTo < Last)
+	{
+		StreamUnitFilms(Max(FilmsScannedTo, CurrentHistoryFrame) + 1, Last);
+		FilmsScannedTo = Last;
+	}
+	for (i = FilmMapsLoading.Length - 1; i >= 0; i--)
+	{
+		if (class'XComMapManager'.static.IsLevelLoaded(name(FilmMapsLoading[i]), true))
+		{
+			`log("XComCoop_WatchReplayMgr: the film map " $ FilmMapsLoading[i] $ " is in, after " $ FilmWaitSeconds $ " s",, 'XComCoop');
+			FilmMapsLoading.Remove(i, 1);
+		}
+	}
+	if (FilmMapsLoading.Length == 0)
+	{
+		return false;
+	}
+	FilmWaitSeconds += DeltaTime;
+	if (FilmWaitSeconds >= class'XComCoop_Config'.default.UnitFilmWaitSeconds)
+	{
+		`log("XComCoop_WatchReplayMgr: WARNING the film maps " $ JoinMaps(FilmMapsLoading) $ " are not in after " $ FilmWaitSeconds
+			$ " s; the frames go in without them",, 'XComCoop');
+		FilmMapsLoading.Length = 0;
+		return false;
+	}
+	return true;
+}
+
+/// Streams in the films of every kind of unit in frames FromFrame to ToFrame that has not been looked
+/// at yet (FramesWaitForFilms).
+simulated function StreamUnitFilms(int FromFrame, int ToFrame)
+{
+	local XComGameStateHistory History;
+	local XComGameState GameState;
+	local XComGameState_Unit UnitState;
+	local X2CharacterTemplate Template;
+	local string MapName;
+	local int i;
+
+	History = `XCOMHISTORY;
+	for (i = FromFrame; i <= ToFrame; i++)
+	{
+		GameState = History.GetGameStateFromHistory(i);
+		if (GameState == none)
+		{
+			continue;
+		}
+		foreach GameState.IterateByClassType(class'XComGameState_Unit', UnitState)
+		{
+			if (FilmKindsSeen.Find(UnitState.GetMyTemplateName()) != INDEX_NONE)
+			{
+				continue;
+			}
+			FilmKindsSeen.AddItem(UnitState.GetMyTemplateName());
+			Template = UnitState.GetMyTemplate();
+			if (Template == none)
+			{
+				continue;
+			}
+			foreach Template.strMatineePackages(MapName)
+			{
+				if (MapName == "" || FilmMapsAsked.Find(MapName) != INDEX_NONE)
+				{
+					continue;
+				}
+				FilmMapsAsked.AddItem(MapName);
+				if (class'XComMapManager'.static.IsLevelLoaded(name(MapName)))
+				{
+					continue;
+				}
+				if (FilmMapsLoading.Length == 0)
+				{
+					FilmWaitSeconds = 0;
+				}
+				// As the game itself does it (XComGameState_Unit.AddStreamingCinematicMaps).
+				`MAPS.AddStreamingMap(MapName, , , false).bForceNoDupe = true;
+				FilmMapsLoading.AddItem(MapName);
+				`log("XComCoop_WatchReplayMgr: streaming in " $ MapName $ ", the films of " $ UnitState.GetMyTemplateName()
+					$ " (frame " $ i $ "); the frames wait for it",, 'XComCoop');
+			}
+		}
+	}
+}
+
+static function string JoinMaps(const out array<string> Maps)
+{
+	local string Joined;
+	local int i;
+
+	for (i = 0; i < Maps.Length; i++)
+	{
+		Joined $= (i > 0 ? ", " : "") $ Maps[i];
+	}
+	return Joined;
 }
 
 // --- The actions being shown -----------------------------------------------------------------------
@@ -543,61 +744,6 @@ simulated function KeepTargetingOpen(XComGameStateContext SubmittedContext)
 
 // --- States -------------------------------------------------------------------------------------
 
-/// The drop from the Skyranger, before anything of the mission is shown. The host's frames that come
-/// meanwhile wait in the history (the session confirms them as always) and are put in when the film
-/// is over. Two limits, so that a film that does not come or does not end cannot hold the mission:
-/// DropInStreamSeconds for its map to be streamed in, DropInMaxSeconds for all of it.
-state DropIn
-{
-	event BeginState(Name PreviousStateName)
-	{
-		DropInSeconds = 0;
-		bDropInBuilt = false;
-		// As for any film: the game selects no soldier meanwhile (GuardActions).
-		bActionGuard = true;
-		SetTutorialFlag();
-	}
-
-	event Tick(float DeltaTime)
-	{
-		DropInSeconds += DeltaTime;
-		if (!bDropInBuilt)
-		{
-			if (!`MAPS.IsStreamingComplete())
-			{
-				if (DropInSeconds >= class'XComCoop_Config'.default.DropInStreamSeconds)
-				{
-					EndDropIn("its map was not streamed in; left out");
-				}
-				return;
-			}
-			if (!BuildDropIn())
-			{
-				EndDropIn("could not be put in for showing; left out");
-				return;
-			}
-			bDropInBuilt = true;
-			DropInBuiltAt = DropInSeconds;
-			class'XComCoop_Session'.static.Get().NoteDropInStarted();
-			return;
-		}
-		if (!class'XComGameStateVisualizationMgr'.static.VisualizerBusy())
-		{
-			// Not in the first moments: its first action may not have begun yet.
-			if (DropInSeconds - DropInBuiltAt >= class'XComCoop_Config'.default.MatineeCheckSeconds)
-			{
-				EndDropIn("shown");
-			}
-		}
-		else if (DropInSeconds >= class'XComCoop_Config'.default.DropInMaxSeconds)
-		{
-			EndDropIn("still playing; the mission goes on");
-		}
-	}
-
-Begin:
-}
-
 state Watching
 {
 	event BeginState(Name PreviousStateName)
@@ -608,9 +754,17 @@ state Watching
 
 	event Tick(float DeltaTime)
 	{
+		if (bDropInActive)
+		{
+			TickDropIn(DeltaTime);
+			return;
+		}
 		if (CurrentHistoryFrame < `XCOMHISTORY.GetNumGameStates() - 1)
 		{
-			StepHostFrames();
+			if (!FramesWaitForFilms(DeltaTime))
+			{
+				StepHostFrames();
+			}
 			return;
 		}
 		if (!class'XComGameStateVisualizationMgr'.static.VisualizerBusy())
@@ -686,6 +840,8 @@ state WaitForPlayerInput
 		}
 		// The button that fires under an open aim: the game greys it out while the tutorial flag is up.
 		Session.KeepShotButtonEnabled();
+		// A soldier of the player's that was still on its way when the orders began, once it has arrived.
+		Session.TickOrderMode();
 		Last = `XCOMHISTORY.GetNumGameStates() - 1;
 		if (CurrentHistoryFrame < Last)
 		{
@@ -695,6 +851,10 @@ state WaitForPlayerInput
 			if (!Session.FramesKeepOrders(CurrentHistoryFrame + 1, Last))
 			{
 				GotoState('Watching');
+				return;
+			}
+			if (FramesWaitForFilms(DeltaTime))
+			{
 				return;
 			}
 			StepHostFrames();

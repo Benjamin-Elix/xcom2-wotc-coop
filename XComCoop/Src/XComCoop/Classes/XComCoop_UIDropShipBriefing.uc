@@ -14,10 +14,46 @@
 //           the tips are picked at random. The game's "press any key to launch" never shows:
 //           this game leaves for the mission by itself when the host's game has it.
 //
+//           The picture of the mission: the game's is that of the mission's main building, and
+//           that building is chosen when the host's game builds the map (XComParcelManager.
+//           ChooseObjectiveParcel, XComPlayerController.UpdateUIBriefingScreen). That is while
+//           this game rides here, and the connection is closed for the host's load. So this
+//           screen shows the picture the game has for the mission's area, or the game's own
+//           fallback picture, and the host's own as soon as the host's mission can be reached
+//           (Session.HandleMissionImage). On 06.12.2026 the screen showed none.
+//
 //           Read from the game's code (UIDropShipBriefing_MissionStart); not yet seen running
-//           with two players (built 05.12.2026).
+//           with two players (built 05.12.2026, the picture 06.12.2026).
 //---------------------------------------------------------------------------------------
 class XComCoop_UIDropShipBriefing extends UIDropShipBriefing_MissionStart;
+
+// The picture asked for last (LoadMissionImage).
+var string AskedImagePath;
+
+simulated function InitScreen(XComPlayerController InitController, UIMovie InitMovie, optional name InitName)
+{
+	super.InitScreen(InitController, InitMovie, InitName);
+	LoadMissionImage(class'XComCoop_Session'.static.Get().MissionImagePath());
+}
+
+/// Loads the picture, as the game does (XComPlayerController.UpdateUIBriefingScreen), and shows it when it is in.
+function LoadMissionImage(string ImagePath)
+{
+	if (ImagePath == "" || ImagePath == AskedImagePath || !class'XComCoop_Config'.default.bClientMissionImage)
+	{
+		return;
+	}
+	AskedImagePath = ImagePath;
+	`CONTENT.RequestObjectAsync(ImagePath, self, OnMissionImageLoaded);
+}
+
+function OnMissionImageLoaded(Object LoadedObject)
+{
+	if (LoadedObject != none && PathName(LoadedObject) ~= AskedImagePath)
+	{
+		SetMapImage(PathName(LoadedObject));
+	}
+}
 
 function UpdateBriefingScreen()
 {

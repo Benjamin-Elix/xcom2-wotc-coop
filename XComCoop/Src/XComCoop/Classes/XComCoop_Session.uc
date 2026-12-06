@@ -108,10 +108,14 @@ const CMD_TOGETHER_GO = "XComCoopTogetherGo";       // client -> host: my own la
 // Phase 5, step 6: the squad is chosen together, on the host's squad select and the client's copy of it.
 const CMD_SQUAD_SELECT = "XComCoopSquadSelect";     // host -> client: my squad select is open for both (or closed again): open, launched, mission, my history index, your places
 const CMD_SQUAD_READY = "XComCoopSquadReady";       // client -> host: its player pressed READY on the copy (or took it back)
+const CMD_SQUAD_HOST_READY = "XComCoopSquadHostReady"; // host -> client: the host's player pressed LAUNCH while the client was not ready (or took it back)
 // Phase 5: a hack is decided by the player who owns the hacker.
 const CMD_HACK = "XComCoopHack";                    // client -> host: its player started the hack on the hacking screen: soldier, finalizing ability, target, the reward chosen, the roll, the history index it builds on
 // The campaign's story films on the Avenger, for the client too.
 const CMD_FILM = "XComCoopFilm";                    // host -> client: this story film has started here (the narrative moment's path)
+// Phase 5: what is said in a mission, for the client too.
+const CMD_VOICE = "XComCoopVoice";                  // host -> client: a voice line started here in the mission: the narrative moment's path, the line, my history index
+const CMD_MISSION_IMAGE = "XComCoopMissionImage";   // host -> client: the picture of the mission my game showed in the Skyranger
 
 // An invite is a Steam chat message that starts with this. The rest is text for a person,
 // for when the message also shows up in the friend's Steam chat.
@@ -140,6 +144,8 @@ const WATCH_BANNER_MAX_WAITS = 8;
 // The name the game gives the change that takes the dead and the wounded out of the squad after a mission
 // (XComGameStateContext_StrategyGameRule.RemoveInvalidSoldiersFromSquad); see FindAfterActionFrame.
 const AFTER_ACTION_CHANGE = "After Action";
+// The film the game plays when the campaign is lost (X2StrategyElement_DefaultObjectives, 'XComLoss').
+const LOSS_FILM = "X2NarrativeMoments.Strategy.GP_Loss";
 // The history index given with a single game state that is not one of the receiver's own history
 // yet, as the game's multiplayer lobby gives it (UIMPShell_Lobby); see MirrorSend.
 const FRAME_SYNC_INDEX = -1;
@@ -155,6 +161,10 @@ const GEOSCAPE_WAIT_LINE_Y = 58;
 
 // The button on squad select that says whether the mission is played together (screen layout in pixels).
 const TOGETHER_BUTTON_NAME = 'XComCoopTogetherButton';
+// The button on the client's Avenger HUD that opens its side of the host's squad select (UpdateJoinSquadButton).
+const JOIN_SQUAD_BUTTON_NAME = 'XComCoopJoinSquadButton';
+const JOIN_SQUAD_BUTTON_WIDTH = 420;
+const JOIN_SQUAD_BUTTON_Y = 82;
 const TOGETHER_BUTTON_X = -150;
 const TOGETHER_BUTTON_Y = 70;
 
@@ -200,6 +210,16 @@ struct CoopOrder
 	var array<TTile> WaypointTiles;
 	var int ClientIndex;        // the host's history index the client built it on
 	var float ReceivedAt;       // host, Util.Now()
+};
+
+// Client: a voice line the host's game said in the mission (CMD_VOICE), waiting until this game has
+// shown as far as the host was then (PlayHostVoices).
+struct CoopVoice
+{
+	var string Path;            // the narrative moment
+	var string Line;            // its line (the sound cue's name) as the host's game chose it; "" = let this game choose
+	var int Index;              // the host's history index when it started there
+	var float ReceivedAt;       // Util.Now()
 };
 
 // Host: what the client's player chose on its hacking screen (CMD_HACK), kept while the rules cannot take it.
@@ -364,6 +384,12 @@ var string PartCommand;             // both: its name
 var int PartNext;                   // both: the part expected next; -1 = none
 var array<byte> PartBuffer;         // both: its parameters so far
 var bool bShowingHostFlight;        // client: its Geoscape is in flight mode for the host's flight (SyncFlightUI)
+var bool bSkyrangerFlightAwaited;   // client: on the Geoscape after the host's launch; the camera goes to the Skyranger when it takes off (SyncFlightUI)
+var bool bShowingHostScan;          // client: its Geoscape shows the host's scan (the scanning speed, FreezeClientTime)
+var bool bBackgroundScan;           // host: a scan of the client's runs here while this player is inside the Avenger (StartBackgroundScan)
+var int BackgroundScanSiteID;       // host: where
+var bool bScanSoundPlayed;          // client: its player pressed scan, and the button played the scan's sound already
+var string HostMissionImagePath;    // client: the picture the host's game showed in the Skyranger for this mission (CMD_MISSION_IMAGE); "" = not come
 var array<int> HeldProjectIDs;      // client: projects paused for the host's flight, shown with the time they had left (HoldPausedProjects)
 var array<int> HeldProjectVersions; // client: the history index of the version held
 var array<int> HeldProjectHours;    // client: the hours each had left
@@ -419,10 +445,16 @@ var int WatchOwnStates;             // client while watching: game states its ow
 // Phase 5, step 2: the host's queue of orders, and keeping the host off the client's soldiers.
 var array<CoopOrder> OrderQueue;    // host: orders the rules could not take yet, oldest first (ProcessOrderQueue)
 var int PanelPickID;                // client: the soldier picked (a key, the panel) while no order could be given; selected when one can
+var int DeferredSelectID;           // client: orders began while this soldier of the player's was still on its way; it is selected when it arrives (TickOrderMode)
 var bool bKeysLogged;               // client: the log has said that the game's keys come to this mod in this mission
 var int WatchBannerWaits;           // client: looks at a watch banner that has not come to life (UpdateWatchBanner)
 var int MirrorWordMs;               // client while watching: the time of day in ms when the word of an update came (-1 = none)
 var string LastFilmPath;            // host: the story film last told to the client (WatchStoryFilms)
+var array<string> HostVoiceKeys;    // host in a mission: the voice lines in its narrative manager at the last look (ForwardMissionVoices)
+var array<CoopVoice> HostVoices;    // client in a mission: voice lines from the host waiting to be said here (PlayHostVoices)
+var array<string> OwnVoiceKeys;     // client in a mission: the voice lines in its own narrative manager at the last look
+var array<string> OwnVoicePaths;    // client in a mission: the narrative moments its own game said lately
+var array<float> OwnVoiceTimes;     // client: when each of those was first seen (Util.Now())
 
 // Phase 5: the Skyranger and the after action report on the client (see "the Skyranger and the report").
 var bool bHostNoSkyranger;          // client: the host's settings say no ride in the Skyranger for the mission in progress (HandleHostMission)
@@ -431,6 +463,9 @@ var bool bHostNoDropIn;             // client: nor the drop from the Skyranger a
 var bool bDropInShown;              // client: the drop from the Skyranger has been started in this mission (NoteDropInStarted)
 var bool bSkyrangerRide;            // client: on the transition map, or on its way there, before the host's mission is listening (RideSkyranger)
 var bool bSkyrangerScenePending;    // client: the scene in the Skyranger has not been set up yet (TrySkyrangerScene)
+var bool bSkyrangerReturn;          // client: that ride is the one back from the mission (RideHome)
+var bool bClientSummaryShown;       // client: the host's mission summary is (or was) on screen here (ShowClientSummary)
+var bool bLossDue;                  // client: the campaign that came is lost; the game's loss is shown once the Avenger runs (TryShowLoss)
 var bool bAfterActionPending;       // client: back on the Avenger from a mission in the host's game; its report has not been shown yet (TryShowAfterAction)
 var float AfterActionSince;         // client, Util.Now(): since when
 var array<int> AfterActionSquad;    // client: the soldiers of that mission, as the host said at its start
@@ -445,6 +480,7 @@ var bool bFramesSinceFullHistory;   // host: single frames went out since the la
 var bool bMirrorSendWaiting;        // host: an update waits for the rules to finish a game state they build in another thread (HistoryBeingBuilt)
 var bool bCampaignSendWaiting;      // host: the whole mission waits for the same
 var float HistoryBusySince;         // host, Util.Now(): since when (0 = not waiting)
+var bool bMirrorHeldForSilence;     // host: updates wait because the client has been silent (OtherSideSilent)
 var int FrameSyncFirst;             // client: the history index of the first frame of the update on its way
 var int FrameSyncCount;             // client: how many frames that update has (0 = it comes the game's own way)
 var int FrameSyncGot;               // client: how many of them have come
@@ -454,6 +490,11 @@ var int MirrorInMaxBytes;           // client while watching: the most it held
 var int MirrorInLastMs;             // client while watching: the time of day in ms when that last changed (-1 = never seen)
 var int WatchTickMs;                // client while watching: the time of day in ms at the last GlobalTick (0 = none)
 var array<int> BorrowedUnitIDs;     // host: units on ClientUnitIDs only while XCOM controls them through a soldier of the client's (UpdateBorrowedUnits)
+var array<int> LentToClientIDs;     // host: soldiers of the host's on ClientUnitIDs only while none of the client's own is in the fight (UpdateLentUnits)
+var array<int> LentToHostIDs;       // host: soldiers of the client's off ClientUnitIDs only while none of the host's own is in the fight (UpdateLentUnits)
+var bool bHostHadOwnOnMap;          // host: one of the host's own soldiers has been in the fight in this mission (UpdateLentUnits)
+var array<int> LentToMeIDs;         // client: soldiers of the host's this player commands while none of its own is in the fight (CMD_OWNERS)
+var array<int> LentFromMeIDs;       // client: soldiers of this player's the host commands while none of the host's own is in the fight (CMD_OWNERS)
 var int QuietPendingFrom;           // host: what the client's orders after this history index show is not marked yet (ShowOrderQuietly); 0 = nothing waits
 var CoopHackChoice HackChoice;      // host: the client's choice on its hacking screen, waiting for the rules (ProcessHackChoice)
 var bool bHackChoiceWaiting;        // host: HackChoice holds one
@@ -466,6 +507,7 @@ var int SquadSelectHostIndex;       // client: the host's history index when it 
 var bool bSquadSelectDismissed;     // client: its player closed the copy; it opens again only when asked (CoopSquad)
 var bool bSquadSelectNoticeShown;   // client: the banner about the host's squad select was shown for this one
 var bool bClientSquadReady;         // host: the client pressed READY on its copy; client: its own
+var bool bHostSquadReady;           // host: its player pressed LAUNCH while the client was not READY (OnHostLaunchClicked); client: as the host said
 var array<int> PresetClientUnitIDs; // host: the soldiers in the client's places when the mission was launched (OnMissionStart)
 var bool bClientUnitsPreset;        // host: PresetClientUnitIDs is set for the mission in progress (it may be empty)
 var bool bClientUnitsAssigned;      // host: the squad of the mission in progress has been split (AssignClientUnits); the client's share may be none
@@ -606,6 +648,13 @@ var localized string strSquadYours;
 var localized string strSquadTheirs;
 var localized string strSquadOrderRefused;
 var localized string strSquadGained;
+var localized string strBackgroundScanTitle;
+var localized string strBackgroundScanHost;
+var localized string strBackgroundScanStopped;
+var localized string strSquadLentToYou;
+var localized string strSquadLentToYouBack;
+var localized string strSquadLentByYou;
+var localized string strSquadLentByYouBack;
 var localized string strSquadNotUnderCommand;
 var localized string strOrderNotUnderCommand;
 var localized string strOrderNotYourTurn;
@@ -625,6 +674,18 @@ var localized string strSquadSelectOtherReady;
 var localized string strSquadSelectOtherChoosing;
 var localized string strSquadSelectYouReady;
 var localized string strSquadSelectPressReady;
+var localized string strSquadSelectPanelClientBoth;
+var localized string strSquadSelectPanelSecondSquadHost;
+var localized string strSquadSelectPanelSecondSquadClient;
+var localized string strSquadReadyYou;
+var localized string strSquadReadyThem;
+var localized string strSquadReadyIs;
+var localized string strSquadReadyNot;
+var localized string strSquadHostLaunchIsReady;
+var localized string strSquadHostWaitsReady;
+var localized string strSquadClientMustReady;
+var localized string strSquadSelectJoin;
+var localized string strSquadSelectJoining;
 var localized string strPanelWatching;
 var localized string strPanelEnemyTurn;
 var localized string strPanelYourOrders;
@@ -1970,6 +2031,10 @@ function HandleRemoteCommand(string Command, array<byte> RawParams)
 	{
 		HandleSquadReady(RawParams);
 	}
+	else if (Command == CMD_SQUAD_HOST_READY)
+	{
+		HandleSquadHostReady(RawParams);
+	}
 	else if (Command == CMD_HACK)
 	{
 		HandleHackChoice(RawParams);
@@ -1977,6 +2042,14 @@ function HandleRemoteCommand(string Command, array<byte> RawParams)
 	else if (Command == CMD_FILM)
 	{
 		HandleFilm(RawParams);
+	}
+	else if (Command == CMD_VOICE)
+	{
+		HandleVoice(RawParams);
+	}
+	else if (Command == CMD_MISSION_IMAGE)
+	{
+		HandleMissionImage(RawParams);
 	}
 	else if (Command == CMD_BYE)
 	{
@@ -2139,6 +2212,13 @@ function NoteHeard()
 		bSilenceLogged = false;
 	}
 	LastHeardAt = class'XComCoop_Util'.static.Now();
+	if (bMirrorHeldForSilence)
+	{
+		bMirrorHeldForSilence = false;
+		Say("Session: " $ OtherName() $ " answers again; the updates that waited go out");
+		// Not from inside the call that brought the word (MirrorSendNow says why).
+		class'XComCoop_Timers'.static.Schedule(0.01, false, nameof(SendWhatWaited), self);
+	}
 	if (bOwnTransitionSeen)
 	{
 		// Waiting on the transition map: the host is there, so the wait is not one that never ends
@@ -2750,7 +2830,10 @@ function OnLoadedToStrategy()
 	// Phase 5: back from a mission in the host's game, its report is due (before the mission's flags go).
 	NoteAfterActionDue();
 	bSkyrangerRide = false;
+	bSkyrangerReturn = false;
 	bSkyrangerScenePending = false;
+	bClientSummaryShown = false;
+	NoteLossDue();
 	bDropInShown = false;
 	SyncedIndex = ReceivedHistoryIndex;
 	ExaminedUntil = ReceivedHistoryIndex;
@@ -2773,6 +2856,12 @@ function OnLoadedToStrategy()
 	bClientStartedMission = false;
 	bTogetherAsked = false;
 	OwnedUnitIDs.Length = 0;
+	LentToMeIDs.Length = 0;
+	LentFromMeIDs.Length = 0;
+	HostVoices.Length = 0;
+	OwnVoiceKeys.Length = 0;
+	OwnVoicePaths.Length = 0;
+	OwnVoiceTimes.Length = 0;
 	ClearTurnVotes();
 	MissionSquad.Length = 0;
 	QueuedRequests.Length = 0;
@@ -3009,6 +3098,12 @@ function MirrorSend()
 		bMirrorSendWaiting = true;
 		return;
 	}
+	if (OtherSideSilent())
+	{
+		// Sent when the client is heard again (NoteHeard).
+		bMirrorSendWaiting = true;
+		return;
+	}
 	bMirrorSendWaiting = false;
 	if (bAwaitingMirrorAck)
 	{
@@ -3085,7 +3180,7 @@ function MirrorSend()
 	SendPopups();
 	`log("Session: update " $ MirrorSent $ " sent, index " $ ClientHasIndex $ ", fingerprint " $ MirrorSentFingerprint
 		$ ", handing it to the game took " $ SendMs $ " ms, " $ (Bytes - BytesBefore) $ " bytes in " $ (Parts - PartsBefore) $ " parts"
-		$ (bFrames ? ", as " $ Frames.Length $ " single frames from index " $ First : ""),, 'XComCoop');
+		$ (bFrames ? ", as " $ Frames.Length $ " single frames from index " $ First : "") $ NetBaseInfo(NetMgr),, 'XComCoop');
 	NotifyChanged();
 }
 
@@ -3139,14 +3234,41 @@ function bool HistoryBeingBuilt()
 	return true;
 }
 
-/// Host (TacticalFrame, every frame in a mission): what waited for the rules goes out now.
+/// Host: has the client said nothing for MirrorHoldSilenceSeconds? Then its game is likely standing still:
+/// a film (Bink) stops a game's frames for as long as it plays. On 06.12.2026 the host sent an update of
+/// 300 KB into a client whose game stood still for 14 s while a film played there, the game's network
+/// layer gave up on the connection, and the client's soldiers went to the host. The updates wait until the
+/// client is heard again (NoteHeard); the small words between the two (the heartbeat) go on.
+function bool OtherSideSilent()
+{
+	local float Silence;
+	local bool bSilent;
+
+	if (!bIsHost || class'XComCoop_Config'.default.MirrorHoldSilenceSeconds <= 0 || LastHeardAt <= 0)
+	{
+		return false;
+	}
+	// Now() starts again on every map; a word from another map does not count either way.
+	Silence = class'XComCoop_Util'.static.Now() - LastHeardAt;
+	bSilent = Silence > class'XComCoop_Config'.default.MirrorHoldSilenceSeconds;
+	if (bSilent && !bMirrorHeldForSilence)
+	{
+		bMirrorHeldForSilence = true;
+		Say("Session: nothing from " $ OtherName() $ " for " $ class'XComCoop_Util'.static.FormatSeconds(Silence)
+			$ " s (a film may hold its game still); updates wait until it answers");
+	}
+	return bSilent;
+}
+
+/// Host (TacticalFrame, every frame in a mission; NoteHeard): what waited for the rules, or for the client
+/// to answer, goes out now.
 function SendWhatWaited()
 {
 	if (!bMirrorSendWaiting && !bCampaignSendWaiting)
 	{
 		return;
 	}
-	if (HistoryBeingBuilt())
+	if (HistoryBeingBuilt() || (bMirrorSendWaiting && !bCampaignSendWaiting && OtherSideSilent()))
 	{
 		return;
 	}
@@ -3164,6 +3286,27 @@ function SendWhatWaited()
 		bMirrorSendWaiting = false;
 		MirrorSend();
 	}
+}
+
+/// Both, for the log: what the game's network layer keeps to work out the next difference of the history
+/// (BaseHistoryData: "Last sent history data used for binary Delta updates"), and how far it counts the
+/// other side. Measured on 06.12.2026: an update the game's own way grew by about 180 bytes for every frame
+/// since the last whole history, whatever was new in it (one or two new frames: 50 KB just after the
+/// mission went out, 140 KB 740 frames later). If this base stays as it was at the whole history, the
+/// difference is worked out against that and grows with the mission; if it grows with every update, the
+/// growth comes from elsewhere.
+function string NetBaseInfo(XComGameStateNetworkManager NetMgr)
+{
+	local string Info;
+
+	Info = "; the game's base for differences " $ NetMgr.BaseHistoryData.Length $ " bytes";
+	if (NetMgr.Connections.Length > 0)
+	{
+		Info $= ", it counts " $ OtherName() $ " at sent index " $ NetMgr.Connections[0].CurrentSendHistoryIndex
+			$ " and received index " $ NetMgr.Connections[0].CurrentRecvHistoryIndex
+			$ (NetMgr.Connections[0].bHasFullHistory ? ", full history" : "");
+	}
+	return Info;
 }
 
 /// Host: what the game's network layer holds to send, in parts and bytes (its queue is open to script).
@@ -3463,8 +3606,9 @@ function MirrorGuard()
 	UpdateWatchBanner();
 	UpdateSoldierLine();
 	RefreshOpenScreen();
-	// Phase 5: back from a mission in the host's game, its after action report.
+	// Phase 5: back from a mission in the host's game, its after action report; or the campaign is lost.
 	TryShowAfterAction();
+	TryShowLoss();
 	// Phase 5, step 6: the host's squad select is shared; the copy here opens when this game stands
 	// free, and goes when the session can no longer carry it (the host away, the connection lost).
 	if (bSquadSelectShared)
@@ -3478,6 +3622,7 @@ function MirrorGuard()
 			TryOpenSquadSelectCopy();
 		}
 	}
+	UpdateJoinSquadButton();
 	if (!bMirrorReady)
 	{
 		if (!IsStrategyRunning())
@@ -3519,7 +3664,8 @@ function SyncFlightUI()
 {
 	local XComHQPresentationLayer HQPres;
 	local XComGameState_HeadquartersXCom XComHQ;
-	local bool bFlying;
+	local XComGameState_Skyranger Skyranger;
+	local bool bFlying, bSkyrangerFlying;
 
 	HQPres = XComHQPresentationLayer(class'XComCoop_Util'.static.GetPres());
 	if (HQPres == none || HQPres.StrategyMap2D == none || HQPres.ScreenStack == none)
@@ -3528,12 +3674,26 @@ function SyncFlightUI()
 		return;
 	}
 	XComHQ = class'XComCoop_Requests'.static.GetXComHQ();
-	bFlying = SessionState == eCoopState_InCampaign && IsWatching() && XComHQ != none && XComHQ.IsCurrentlyInFlight()
+	// The Skyranger as well (06.12.2026): the host's map is in flight mode while it flies to a mission
+	// (XComGameState_Skyranger.OnTakeOff).
+	if (XComHQ != none && class'XComCoop_Config'.default.bFollowSkyrangerFlight)
+	{
+		Skyranger = XComGameState_Skyranger(`XCOMHISTORY.GetGameStateForObjectID(XComHQ.SkyrangerRef.ObjectID));
+		bSkyrangerFlying = Skyranger != none && Skyranger.IsCurrentlyInFlight();
+	}
+	bFlying = SessionState == eCoopState_InCampaign && IsWatching() && XComHQ != none && (XComHQ.IsCurrentlyInFlight() || bSkyrangerFlying)
 		&& HQPres.ScreenStack.GetCurrentScreen() == HQPres.StrategyMap2D;
 	if (bFlying && HQPres.StrategyMap2D.m_eUIState != eSMS_Flight)
 	{
 		HQPres.StrategyMap2D.SetUIState(eSMS_Flight);
 		bShowingHostFlight = true;
+		if (bSkyrangerFlying && !XComHQ.IsCurrentlyInFlight())
+		{
+			// As the host's game does at take-off; from here the camera follows it (FollowFlyingShip).
+			bSkyrangerFlightAwaited = false;
+			HQPres.UIFocusOnEntity(Skyranger, class'XComCoop_Config'.default.SkyrangerFlightZoom);
+			`log("Session: the host's Skyranger flies; the camera follows it",, 'XComCoop');
+		}
 	}
 	else if (!bFlying && bShowingHostFlight)
 	{
@@ -4242,6 +4402,243 @@ function HandleFilm(array<byte> RawParams)
 	Pres.UINarrative(Moment);
 }
 
+// --- Phase 5: what is said in a mission --------------------------------------------------------------
+//
+// Most of what is said in a mission comes with the frames: the game builds it into what a frame shows
+// (X2Action_PlayNarrative), and the client's game says it when it shows that frame. Not all of it: on
+// 06.12.2026 the client's player did not hear what Central said after the mission's terminal was
+// hacked, while other lines played at the same time in both games. Why that one did not come is not
+// known (read from the code, not seen): the mission's own lines are found by name in the client's copy
+// of the mission's script (XComGameStateContext_Kismet.FindSequenceOp), and the lines the game picks
+// for an event are kept in a game state as references to the line and its template
+// (XComGameState_NarrativeManager.PendingNarrativeMoments), which may not survive the trip.
+//
+// So the host tells the client every voice line that starts in its game (ForwardMissionVoices), and the
+// client says it once it has shown as far as the host was then (PlayHostVoices), unless its own game
+// said the same narrative moment meanwhile or shortly before (MissionVoiceDedupeSeconds). The same line
+// as the host's when the game knows it. Only voices and comm-link lines: films and modal scenes come
+// with the frames, and the soldiers' remarks are the game's own on each side.
+//
+// Not yet seen running (built 06.12.2026).
+
+/// Host, a few times a second in a shared mission (TacticalFrame).
+function ForwardMissionVoices()
+{
+	local XComPresentationLayerBase Pres;
+	local UINarrativeMgr Mgr;
+	local array<XComNarrativeMoment> Moments;
+	local array<string> Keys, Lines;
+	local array<byte> Params;
+	local int i;
+
+	if (!bIsHost || !bTacticalHosting || !class'XComCoop_Config'.default.bClientGetsMissionVoices)
+	{
+		return;
+	}
+	Pres = class'XComCoop_Util'.static.GetPres();
+	Mgr = Pres != none ? Pres.m_kNarrativeUIMgr : none;
+	if (Mgr == none)
+	{
+		return;
+	}
+	ReadVoices(Mgr, Moments, Lines, Keys);
+	for (i = 0; i < Keys.Length; i++)
+	{
+		if (HostVoiceKeys.Find(Keys[i]) != INDEX_NONE || !IsPlainVoice(Moments[i]) || !ClientPresent())
+		{
+			continue;
+		}
+		Params.Length = 0;
+		class'XComGameStateNetworkManager'.static.AddCommandParam_String(PathName(Moments[i]), Params);
+		class'XComGameStateNetworkManager'.static.AddCommandParam_String(Lines[i], Params);
+		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(`XCOMHISTORY.GetNumGameStates() - 1, Params);
+		SendCommand(CMD_VOICE, Params);
+		`log("Session: the voice line " $ Keys[i] $ " started here; told " $ OtherName(),, 'XComCoop');
+	}
+	HostVoiceKeys = Keys;
+}
+
+/// Both: the voice lines in the game's narrative manager now (loading, playing or queued): their
+/// narrative moments, their lines, and a key for each ("path:line").
+static function ReadVoices(UINarrativeMgr Mgr, out array<XComNarrativeMoment> Moments, out array<string> Lines, out array<string> Keys)
+{
+	local int i;
+
+	Moments.Length = 0;
+	Lines.Length = 0;
+	Keys.Length = 0;
+	for (i = 0; i < Mgr.PendingConversations.Length; i++)
+	{
+		AddVoice(Mgr.PendingConversations[i].NarrativeMoment, Mgr.PendingConversations[i].CueName, Moments, Lines, Keys);
+	}
+	for (i = 0; i < Mgr.m_arrConversations.Length; i++)
+	{
+		AddVoice(Mgr.m_arrConversations[i].NarrativeMoment, Mgr.m_arrConversations[i].CueName, Moments, Lines, Keys);
+	}
+	for (i = 0; i < Mgr.m_arrVOOnlyConversations.Length; i++)
+	{
+		AddVoice(Mgr.m_arrVOOnlyConversations[i].NarrativeMoment, Mgr.m_arrVOOnlyConversations[i].CueName, Moments, Lines, Keys);
+	}
+}
+
+static function AddVoice(XComNarrativeMoment Moment, name Cue, out array<XComNarrativeMoment> Moments, out array<string> Lines,
+	out array<string> Keys)
+{
+	local string Line, Key;
+
+	if (Moment == none)
+	{
+		return;
+	}
+	// string('') is "None" (CLAUDE.md).
+	Line = Cue == '' ? "" : string(Cue);
+	Key = PathName(Moment) $ ":" $ Line;
+	if (Keys.Find(Key) != INDEX_NONE)
+	{
+		return;
+	}
+	Moments.AddItem(Moment);
+	Lines.AddItem(Line);
+	Keys.AddItem(Key);
+}
+
+/// A voice or a comm-link line: not a film, a modal scene, a screen or a soldier's remark.
+static function bool IsPlainVoice(XComNarrativeMoment Moment)
+{
+	return Moment != none && (Moment.eType == eNarrMoment_CommLink || Moment.eType == eNarrMoment_VoiceOnly
+		|| Moment.eType == eNarrMoment_VoiceOnlyMissionStream);
+}
+
+/// Client: a voice line started in the host's game. It waits in HostVoices (PlayHostVoices).
+function HandleVoice(array<byte> RawParams)
+{
+	local CoopVoice Voice;
+
+	if (bIsHost || !bWatchingTactical || !class'XComCoop_Config'.default.bClientGetsMissionVoices)
+	{
+		return;
+	}
+	Voice.Path = class'XComGameStateNetworkManager'.static.GetCommandParam_String(RawParams);
+	Voice.Line = class'XComGameStateNetworkManager'.static.GetCommandParam_String(RawParams);
+	Voice.Index = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+	Voice.ReceivedAt = class'XComCoop_Util'.static.Now();
+	if (Voice.Line == "None")
+	{
+		Voice.Line = "";
+	}
+	if (Voice.Path == "")
+	{
+		return;
+	}
+	if (HostVoices.Length >= MAX_POPUPS)
+	{
+		HostVoices.Remove(0, 1);
+	}
+	HostVoices.AddItem(Voice);
+}
+
+/// Client, a few times a second in a mission: notes what its own game says, and says the host's lines
+/// that it has not said itself, once it has shown as far as the host was when they started there and
+/// nothing is being shown (at most MissionVoiceMaxWaitSeconds after they came).
+function PlayHostVoices()
+{
+	local XComPresentationLayerBase Pres;
+	local UINarrativeMgr Mgr;
+	local XComCoop_WatchReplayMgr ReplayMgr;
+	local array<XComNarrativeMoment> Moments;
+	local array<string> Keys, Lines;
+	local float Time, Since;
+	local int i, j;
+	local bool bSaid;
+
+	if (bIsHost || !bWatchingTactical)
+	{
+		HostVoices.Length = 0;
+		return;
+	}
+	Pres = class'XComCoop_Util'.static.GetPres();
+	Mgr = Pres != none ? Pres.m_kNarrativeUIMgr : none;
+	if (Mgr == none)
+	{
+		return;
+	}
+	Time = class'XComCoop_Util'.static.Now();
+	ReadVoices(Mgr, Moments, Lines, Keys);
+	for (i = 0; i < Keys.Length; i++)
+	{
+		if (OwnVoiceKeys.Find(Keys[i]) == INDEX_NONE)
+		{
+			OwnVoicePaths.AddItem(PathName(Moments[i]));
+			OwnVoiceTimes.AddItem(Time);
+		}
+	}
+	OwnVoiceKeys = Keys;
+	for (i = OwnVoiceTimes.Length - 1; i >= 0; i--)
+	{
+		// Long ago, or from before Now() started again (it does on every map).
+		if (Time - OwnVoiceTimes[i] > 2 * class'XComCoop_Config'.default.MissionVoiceDedupeSeconds || Time < OwnVoiceTimes[i])
+		{
+			OwnVoicePaths.Remove(i, 1);
+			OwnVoiceTimes.Remove(i, 1);
+		}
+	}
+	ReplayMgr = GetWatchReplayMgr();
+	i = 0;
+	while (i < HostVoices.Length)
+	{
+		Since = Time - HostVoices[i].ReceivedAt;
+		bSaid = false;
+		for (j = 0; j < OwnVoicePaths.Length; j++)
+		{
+			if (OwnVoicePaths[j] == HostVoices[i].Path
+				&& OwnVoiceTimes[j] >= HostVoices[i].ReceivedAt - class'XComCoop_Config'.default.MissionVoiceDedupeSeconds)
+			{
+				bSaid = true;
+				break;
+			}
+		}
+		if (bSaid || Since < 0)
+		{
+			`log("Session: " $ OtherName() $ "'s voice line " $ HostVoices[i].Path $ (bSaid ? " was said here too" : " is from another map"),, 'XComCoop');
+			HostVoices.Remove(i, 1);
+			continue;
+		}
+		if (Since < class'XComCoop_Config'.default.MissionVoiceMaxWaitSeconds
+			&& (Since < class'XComCoop_Config'.default.MissionVoiceGraceSeconds || ReplayMgr == none
+				|| ReplayMgr.CurrentHistoryFrame < HostVoices[i].Index || class'XComGameStateVisualizationMgr'.static.VisualizerBusy()))
+		{
+			i++;
+			continue;
+		}
+		SayHostVoice(Pres, Mgr, HostVoices[i]);
+		HostVoices.Remove(i, 1);
+	}
+}
+
+/// Client (PlayHostVoices): says a line of the host's here, with the game's own narrative manager.
+function SayHostVoice(XComPresentationLayerBase Pres, UINarrativeMgr Mgr, CoopVoice Voice)
+{
+	local XComNarrativeMoment Moment;
+
+	Moment = XComNarrativeMoment(DynamicLoadObject(Voice.Path, class'XComNarrativeMoment'));
+	if (Moment == none)
+	{
+		Say("Session: " $ OtherName() $ "'s voice line " $ Voice.Path $ " was not found here");
+		return;
+	}
+	Say("Session: " $ OtherName() $ "'s game said " $ Voice.Path $ (Voice.Line != "" ? " (" $ Voice.Line $ ")" : "")
+		$ ", and this one did not; saying it here");
+	if (Voice.Line != "")
+	{
+		Mgr.AddConversation(name(Voice.Line), none, none, Moment, none, vect(0, 0, 0), false, 0.5);
+		Pres.CheckNarrative();
+	}
+	else
+	{
+		Pres.UINarrative(Moment);
+	}
+}
+
 /// Client: the host's clock moved, or runs at another speed.
 function HandleClock(array<byte> RawParams)
 {
@@ -4305,41 +4702,60 @@ function ApplyHostClock()
 }
 
 /// Client timer: time only runs on the host. The Geoscape's own tick is held still by
-/// X2EventListener_XComCoop; this keeps the time scale at PAUSED as well, so the Geoscape's
-/// buttons and checks (IsPaused, IsScanning) say that time stands still.
+/// X2EventListener_XComCoop, whatever the speed says; this keeps the speed at PAUSED as well, so the
+/// Geoscape's buttons and checks (IsPaused, IsScanning) say that time stands still. Except while the
+/// host scans (phase 5, 06.12.2026): then the speed here is the scanning speed, so the game shows what
+/// it shows during a scan (the radar in the scan button where the Avenger is, UIStrategyMapItem_*.
+/// UpdateFromGeoscapeEntity; the button that stops it), and the scan's sound plays when it starts
+/// (UIStrategyMap.ToggleScan). The client's player had neither. Time still only runs on the host.
 function FreezeClientTime()
 {
 	local XComHQPresentationLayer HQPres;
 	local XGGeoscape Geoscape;
 	local CoopRequest Request;
-	local bool bScanPressed;
+	local float Shown;
+	local bool bScanPressed, bStopPressed, bHostScans;
 
 	if (bIsHost || (SessionState != eCoopState_InCampaign && SessionState != eCoopState_HostAway) || bLocalMission)
 	{
 		// Phase 4: while the client leads a mission, time runs here (the Skyranger's flight).
+		bShowingHostScan = false;
 		return;
 	}
 	HQPres = XComHQPresentationLayer(class'XComCoop_Util'.static.GetPres());
 	Geoscape = GetGeoscape();
-	if (Geoscape != none && Geoscape.m_fTimeScale != class'XGGeoscape'.const.PAUSED)
+	Shown = bShowingHostScan ? class'XGGeoscape'.const.TWELVE_HOURS : class'XGGeoscape'.const.PAUSED;
+	if (Geoscape != none && Geoscape.m_fTimeScale != Shown)
 	{
-		// Scanning is the one speed only the player's scan button sets here.
-		bScanPressed = Geoscape.IsScanning();
-		Geoscape.m_fTimeScale = class'XGGeoscape'.const.PAUSED;
-		if (bScanPressed)
+		if (bShowingHostScan)
 		{
-			`log("Session: the client pressed scan; only the host runs time",, 'XComCoop');
+			// The button reads STOP here while the host scans. It, and the game's own stop for a popup or
+			// the end of an interaction, sets the normal speed (UIStrategyMap.ToggleScan). A pause (a
+			// screen over the map, XGGeoscape.Pause) is not a press.
+			bStopPressed = Geoscape.m_fTimeScale == class'XGGeoscape'.const.ONE_MINUTE;
+		}
+		else
+		{
+			// Scanning is the one speed only the player's scan button sets here.
+			bScanPressed = Geoscape.IsScanning();
+		}
+		Geoscape.m_fTimeScale = Shown;
+		if (bScanPressed || bStopPressed)
+		{
+			`log("Session: the client pressed " $ (bStopPressed ? "stop scanning" : "scan") $ "; only the host runs time",, 'XComCoop');
+			// The button's own sound for a scan has played; not again when the host's scan comes back.
+			bScanSoundPlayed = bScanPressed;
 			if (HQPres != none && HQPres.StrategyMap2D != none)
 			{
-				// The scan button would still offer to stop the scan.
+				// The scan button shows the host's state again.
 				HQPres.StrategyMap2D.UpdateButtonHelp();
 			}
 			// Phase 3: the host starts the scan if its Geoscape is open, and its clock comes back
-			// here. A press while the host's clock runs at scanning speed is the press that stops it:
-			// the button here cannot show that, since time stands still here.
+			// here. A press while the host's clock runs at scanning speed is the press that stops it;
+			// that does nothing when the host has stopped already (XComCoop_Requests.StopScan).
 			if (bMirrorReady && SendsRequestsToHost() && class'XComCoop_Requests'.static.ScanRequest(SyncedIndex, Request))
 			{
-				Request.bFlag = bHaveHostClock && ClockScale == class'XGGeoscape'.const.TWELVE_HOURS;
+				Request.bFlag = bStopPressed || (bHaveHostClock && ClockScale == class'XGGeoscape'.const.TWELVE_HOURS);
 				SendRequest(Request);
 			}
 			else
@@ -4347,6 +4763,24 @@ function FreezeClientTime()
 				ShowUndoNotice();
 			}
 		}
+	}
+	bHostScans = class'XComCoop_Config'.default.bClientShowsHostScan && SessionState == eCoopState_InCampaign && bHaveHostClock
+		&& ClockScale == class'XGGeoscape'.const.TWELVE_HOURS;
+	if (Geoscape != none && bHostScans != bShowingHostScan)
+	{
+		bShowingHostScan = bHostScans;
+		Geoscape.m_fTimeScale = bHostScans ? class'XGGeoscape'.const.TWELVE_HOURS : class'XGGeoscape'.const.PAUSED;
+		if (bHostScans && !bScanSoundPlayed && HQPres != none && HQPres.StrategyMap2D != none
+			&& HQPres.ScreenStack.GetCurrentScreen() == HQPres.StrategyMap2D)
+		{
+			`XSTRATEGYSOUNDMGR.PlaySoundEvent("Geoscape_TimeForwardScan");
+		}
+		bScanSoundPlayed = false;
+		if (HQPres != none && HQPres.StrategyMap2D != none)
+		{
+			HQPres.StrategyMap2D.UpdateButtonHelp();
+		}
+		`log("Session: " $ OtherName() $ (bHostScans ? " scans; the Geoscape here shows it" : " stopped scanning"),, 'XComCoop');
 	}
 	// Entering the Geoscape updates the game board a moment later, outside the Geoscape's tick
 	// (XComStrategyMap.EnterStrategyMap), which could start reveals and popups here. Only the
@@ -4365,6 +4799,7 @@ function FreezeClientTime()
 function FrameTick(float DeltaTime)
 {
 	GuardNetworkErrors();
+	HoldBackgroundScan();
 	// Phase 5: in a mission, on both sides (the shared turn, the host's queue of orders, the panel).
 	TacticalFrame(DeltaTime);
 	// Phase 4: while the client leads a mission its own clock and airships run; the host's last
@@ -5013,6 +5448,181 @@ function UpdateGeoscapeWaitLine()
 	SetHudLine(GEOSCAPE_WAIT_LINE_NAME, GEOSCAPE_WAIT_LINE_Y, Text, eUIState_Warning);
 }
 
+// --- Phase 5: the client's scan while the host is inside the Avenger ----------------------------------
+//
+// Time only runs while a player is on the Geoscape, so a scan of the client's waited until the host went
+// there (WaitForGeoscape). On 06.12.2026 the players wanted the client to use the Geoscape while the host
+// is inside the Avenger, and the host's player said that what comes of it may come up there, in the
+// middle of the Armory, as it does for the other player when they play together. The Geoscape's clock runs
+// whatever the screen (XGGeoscape.Tick: the speed alone decides), so the host's game scans in the
+// background: the scanning speed and the site scanning, as the scan button does (UIStrategyMap.ToggleScan),
+// without the map. What the scan brings comes up as the game shows it.
+//
+// The game stops a scan when something comes up, through the map's scan button
+// (XComHQPresentationLayer: "if IsScanning, StrategyMap2D.ToggleScan"), which is not there inside the
+// Avenger. So the session stops it itself (HoldBackgroundScan): when a popup, a mission, a UFO's attack or
+// the monthly report is up here, when the game changed the speed, when the site is done, when this player
+// comes to the Geoscape (its own map takes the scan over, and shows that it scans), and when the client
+// stops it. Then time stands still again, as it does inside the Avenger (XGGeoscape.Pause).
+//
+// Flights are not done this way: the game turns the camera to the globe when the Avenger takes off
+// (XComGameState_HeadquartersXCom.OnTakeOff: UIFocusOnEntity), which would take this player out of the
+// Avenger. They still wait for the host's Geoscape.
+//
+// Read from the game's code; not yet seen running (built 06.12.2026).
+
+/// Host (XComCoop_Requests.StartScan): the client's player scans the site while this player is inside the
+/// Avenger. '' when the scan runs; 'NotOnGeoscape' when it cannot, and the request waits for the Geoscape
+/// as before.
+function name StartBackgroundScan(XComGameState_ScanningSite Site)
+{
+	local XComGameState_HeadquartersXCom XComHQ;
+	local XGGeoscape Geoscape;
+
+	XComHQ = class'XComCoop_Requests'.static.GetXComHQ();
+	Geoscape = GetGeoscape();
+	if (!bIsHost || !class'XComCoop_Config'.default.bHostScansInBackground || Geoscape == none || XComHQ == none
+		|| XComHQ.IsCurrentlyInFlight() || BackgroundScanBlocked() != "")
+	{
+		return 'NotOnGeoscape';
+	}
+	if (Geoscape.IsScanning())
+	{
+		return '';
+	}
+	XComHQ.ToggleSiteScanning(true);
+	Geoscape.m_fTimeScale = class'XGGeoscape'.const.TWELVE_HOURS;
+	bBackgroundScan = true;
+	BackgroundScanSiteID = Site.ObjectID;
+	Say("Session: " $ OtherName() $ " scans " $ Site.GetDisplayName() $ " while we are inside the Avenger; time runs here in the background");
+	ShowBanner(strBackgroundScanTitle, Repl(strBackgroundScanHost, "%PLAYER", OtherName()), eUIState_Normal);
+	return '';
+}
+
+/// Host: what is up here that a scan stops for, or "" when nothing is.
+function string BackgroundScanBlocked()
+{
+	local XComHQPresentationLayer HQPres;
+
+	HQPres = XComHQPresentationLayer(class'XComCoop_Util'.static.GetPres());
+	if (HQPres == none || HQPres.ScreenStack == none)
+	{
+		return "no screens";
+	}
+	if (HQPres.ScreenStack.HasInstanceOf(class'UIAlert'))
+	{
+		return "a popup came up here";
+	}
+	if (HQPres.ScreenStack.HasInstanceOf(class'UIMission') || HQPres.ScreenStack.HasInstanceOf(class'UIUFOAttack')
+		|| HQPres.ScreenStack.HasInstanceOf(class'UISquadSelect') || HQPres.ScreenStack.HasInstanceOf(class'UIAfterAction'))
+	{
+		return "a mission";
+	}
+	if (HQPres.ScreenStack.HasInstanceOf(class'UIResistanceReport') || HQPres.ScreenStack.HasInstanceOf(class'UIResistanceReport_ChosenEvents')
+		|| HQPres.ScreenStack.HasInstanceOf(class'UIResistanceReport_FactionEvents') || HQPres.ScreenStack.HasInstanceOf(class'UIAdventOperations')
+		|| HQPres.ScreenStack.HasInstanceOf(class'UIRewardsRecap') || HQPres.ScreenStack.HasInstanceOf(class'UIResistanceGifts')
+		|| HQPres.ScreenStack.HasInstanceOf(class'UIStrategyPolicy'))
+	{
+		return "the monthly report";
+	}
+	return "";
+}
+
+/// Host, every frame (FrameTick): the client's scan in the background goes on until one of the things
+/// above happens.
+function HoldBackgroundScan()
+{
+	local XComHQPresentationLayer HQPres;
+	local XComGameState_HeadquartersXCom XComHQ;
+	local XComGameState_ScanningSite Site;
+	local XGGeoscape Geoscape;
+	local string Why;
+
+	if (!bBackgroundScan)
+	{
+		return;
+	}
+	HQPres = XComHQPresentationLayer(class'XComCoop_Util'.static.GetPres());
+	Geoscape = GetGeoscape();
+	if (HQPres == none || HQPres.ScreenStack == none || Geoscape == none || !class'XComCoop_Util'.static.IsInStrategy())
+	{
+		// The Avenger's map is gone (a mission): nothing of it is left to stop.
+		bBackgroundScan = false;
+		return;
+	}
+	if (HQPres.ScreenStack.IsInStack(class'UIStrategyMap'))
+	{
+		// This player came to the Geoscape: the map takes the scan over and shows it as its own.
+		bBackgroundScan = false;
+		if (HQPres.StrategyMap2D != none)
+		{
+			HQPres.StrategyMap2D.UpdateButtonHelp();
+		}
+		Say("Session: on the Geoscape now; " $ OtherName() $ "'s scan goes on here as our own");
+		return;
+	}
+	if (Geoscape.m_fTimeScale != class'XGGeoscape'.const.TWELVE_HOURS)
+	{
+		Why = "the game stopped it";
+	}
+	else if (SessionState != eCoopState_InCampaign || !class'XComCoop_Util'.static.IsConnected())
+	{
+		Why = OtherName() $ " is not in the campaign";
+	}
+	else
+	{
+		Why = BackgroundScanBlocked();
+		if (Why == "")
+		{
+			XComHQ = class'XComCoop_Requests'.static.GetXComHQ();
+			Site = XComHQ != none ? XComHQ.GetCurrentScanningSite() : none;
+			if (Site == none || Site.ObjectID != BackgroundScanSiteID || !Site.CanBeScanned() || XComHQ.IsCurrentlyInFlight())
+			{
+				Why = "the scan is done";
+			}
+		}
+	}
+	if (Why != "")
+	{
+		StopBackgroundScan(Why);
+	}
+}
+
+/// Host: ends the client's scan in the background, and time stands still again as it does inside the
+/// Avenger. False when none runs.
+function bool StopBackgroundScan(string Why)
+{
+	local XComGameState_HeadquartersXCom XComHQ;
+	local XGGeoscape Geoscape;
+
+	if (!bBackgroundScan)
+	{
+		return false;
+	}
+	bBackgroundScan = false;
+	Geoscape = GetGeoscape();
+	if (Geoscape != none)
+	{
+		if (Geoscape.IsScanning())
+		{
+			// The game's own: the site stops scanning, and the time is kept in the campaign.
+			Geoscape.Pause();
+		}
+		else if (Geoscape.m_fTimeScale != class'XGGeoscape'.const.PAUSED)
+		{
+			XComHQ = class'XComCoop_Requests'.static.GetXComHQ();
+			if (XComHQ != none)
+			{
+				XComHQ.ToggleSiteScanning(false);
+			}
+			Geoscape.Pause();
+		}
+	}
+	Say("Session: " $ OtherName() $ "'s scan in the background stopped: " $ Why);
+	ShowBanner(strBackgroundScanTitle, Repl(Repl(strBackgroundScanStopped, "%PLAYER", OtherName()), "%WHY", Why), eUIState_Normal);
+	return true;
+}
+
 // --- Phase 2: missions and loads on the host ---------------------------------------------------
 //
 // The co-op connection is closed while the host plays a mission. Mirroring is strategy only,
@@ -5071,6 +5681,10 @@ function OnMissionStart()
 	bFrameSyncFailed = false;
 	ClientUnitIDs.Length = 0;
 	BorrowedUnitIDs.Length = 0;
+	LentToClientIDs.Length = 0;
+	HostVoiceKeys.Length = 0;
+	LentToHostIDs.Length = 0;
+	bHostHadOwnOnMap = false;
 	QuietPendingFrom = 0;
 	bHackChoiceWaiting = false;
 	bClientUnitsAssigned = false;
@@ -5238,6 +5852,8 @@ function HandleHostMission(array<byte> RawParams)
 	// The host's switch for the drop from the Skyranger (ClientWantsDropIn).
 	bHostNoDropIn = RawParams.Length > 0 && !class'XComGameStateNetworkManager'.static.GetCommandParam_Bool(RawParams);
 	bDropInShown = false;
+	HostMissionImagePath = "";
+	bSkyrangerFlightAwaited = false;
 	if (bTogetherMission && !bHostNoSkyranger && class'XComCoop_Config'.default.bClientRidesSkyranger && IsStrategyRunning())
 	{
 		// Not at once: the host closes the connection right after this message, and that must be heard
@@ -5323,7 +5939,7 @@ function TrySkyrangerScene()
 	local XComPlayerController PC;
 	local XComPresentationLayerBase Pres;
 	local XComGameReplicationInfo GRI;
-	local XComCoop_UIDropShipBriefing Briefing;
+	local UIScreen Briefing;
 
 	WI = class'WorldInfo'.static.GetWorldInfo();
 	PC = XComPlayerController(WI.GetALocalPlayerController());
@@ -5347,7 +5963,16 @@ function TrySkyrangerScene()
 
 	if (class'XComCoop_Config'.default.bSkyrangerBriefing)
 	{
-		Briefing = PC.Spawn(class'XComCoop_UIDropShipBriefing', PC);
+		// On the way back, the screen with the mission's result and its numbers; it says the Skyranger's
+		// line for the way back itself (UIDropShipBriefing_MissionEnd.PlayPostMissionNarrative).
+		if (bSkyrangerReturn)
+		{
+			Briefing = PC.Spawn(class'XComCoop_UIDropShipBriefingEnd', PC);
+		}
+		else
+		{
+			Briefing = PC.Spawn(class'XComCoop_UIDropShipBriefing', PC);
+		}
 		PC.BriefingScreen = Briefing;
 	}
 	GRI.DoRemoteEvent('CIN_InFlight');
@@ -5357,26 +5982,257 @@ function TrySkyrangerScene()
 		Pres.ScreenStack.Push(Briefing, Pres.Get3DMovie());
 	}
 
-	// The game's own: starts the flight and seats the squads of XComHQ.AllSquads. Squad select writes
-	// that list as the mission is launched; should the host's last update not have brought it, the
-	// soldiers the host named at the start are seated the same way.
-	PC.SetupDropshipMatinee();
-	if (PC.DropshipPawns.Length == 0)
+	if (bSkyrangerReturn)
 	{
-		SeatMissionSquad(PC);
+		// The game's own seating only knows the faces of the way back outside a mission's game
+		// (SetupDropshipMatinee: "Neutral" while a tactical GRI is there, as on this map).
+		SeatMissionSquad(PC, SkyrangerEmotion());
+	}
+	else
+	{
+		// The game's own: starts the flight and seats the squads of XComHQ.AllSquads. Squad select writes
+		// that list as the mission is launched; should the host's last update not have brought it, the
+		// soldiers the host named at the start are seated the same way.
+		PC.SetupDropshipMatinee();
+		if (PC.DropshipPawns.Length == 0)
+		{
+			SeatMissionSquad(PC);
+		}
 	}
 
 	Pres.HideLoadingScreen();
 	PC.ClientSetCameraFade(false);
 	WI.MyLocalEnvMapManager.SetEnableCaptures(true);
-	Say("Session: in the Skyranger with " $ PC.DropshipPawns.Length $ " soldiers in the seats"
-		$ (Briefing != none ? " and the mission on the screen" : ""));
+	Say("Session: in the Skyranger " $ (bSkyrangerReturn ? "on the way back" : "on the way to the mission") $ " with "
+		$ PC.DropshipPawns.Length $ " soldiers in the seats" $ (Briefing != none ? " and the mission on the screen" : ""));
+	if (!bSkyrangerReturn)
+	{
+		PlaySkyrangerVoice(Pres);
+	}
+}
+
+/// Client (XComCoop_UISquadSelect.GoToGeoscape): the host launched a mission for both, and the soldiers
+/// here have walked to the Skyranger. The host's game goes to the Geoscape now and its camera follows the
+/// Skyranger to the mission (UISquadSelect.GoToGeoscape, XComGameState_Skyranger.OnTakeOff); this game
+/// goes there too, the way the CIC's button does it (X2StrategyElement_DefaultFacilities), and the flight
+/// is shown with the host's positions (SyncFlightUI, FollowFlyingShip). On 06.12.2026 the client's player
+/// stayed on the Avenger and saw no flight. Nothing of the campaign changes: the host's game flies.
+///
+/// Read from the game's code; not yet seen running (built 06.12.2026).
+function FollowSkyrangerFlight()
+{
+	local XComHQPresentationLayer HQPres;
+
+	HQPres = XComHQPresentationLayer(class'XComCoop_Util'.static.GetPres());
+	if (bIsHost || HQPres == none || HQPres.ScreenStack == none || !class'XComCoop_Config'.default.bFollowSkyrangerFlight
+		|| SessionState != eCoopState_InCampaign || !IsStrategyRunning())
+	{
+		return;
+	}
+	bSkyrangerFlightAwaited = true;
+	if (HQPres.ScreenStack.IsInStack(class'UIStrategyMap'))
+	{
+		HQPres.ScreenStack.PopUntilClass(class'UIStrategyMap', false);
+		Say("Session: back on the Geoscape for the Skyranger's flight");
+		return;
+	}
+	HQPres.ClearToFacilityMainMenu();
+	if (HQPres.m_kFacilityGrid != none)
+	{
+		HQPres.m_kFacilityGrid.Hide();
+	}
+	HQPres.UIEnterStrategyMap(true);
+	Say("Session: to the Geoscape for the Skyranger's flight");
+}
+
+/// Client: the picture for the screen in the Skyranger's cabin (XComCoop_UIDropShipBriefing). The host's,
+/// once it has come; before that the one the game has for the mission's area (its plot and biome), or the
+/// game's own fallback picture (XComMapManager.SelectMapImage).
+function string MissionImagePath()
+{
+	local XComGameState_HeadquartersXCom XComHQ;
+	local XComGameState_MissionSite MissionState;
+
+	if (HostMissionImagePath != "")
+	{
+		return HostMissionImagePath;
+	}
+	XComHQ = class'XComCoop_Requests'.static.GetXComHQ();
+	if (XComHQ != none && XComHQ.MissionRef.ObjectID != 0)
+	{
+		MissionState = XComGameState_MissionSite(`XCOMHISTORY.GetGameStateForObjectID(XComHQ.MissionRef.ObjectID));
+	}
+	if (MissionState == none || `MAPS == none)
+	{
+		return "";
+	}
+	return `MAPS.SelectMapImage(MissionState.GeneratedMission.Plot.MapName, MissionState.GeneratedMission.Biome.strType);
+}
+
+/// Host (HandleWatchRequest): the picture of the mission that its game showed in the Skyranger
+/// (XComPlayerController.MapImagePath), for the client's screen there.
+function SendMissionImage()
+{
+	local XComPlayerController PC;
+	local array<byte> Params;
+
+	PC = XComPlayerController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController());
+	if (PC == none || PC.MapImagePath == "" || !class'XComCoop_Config'.default.bClientMissionImage)
+	{
+		return;
+	}
+	class'XComGameStateNetworkManager'.static.AddCommandParam_String(PC.MapImagePath, Params);
+	SendCommand(CMD_MISSION_IMAGE, Params);
+}
+
+/// Client: the host's picture of the mission. Shown at once if this game is still in the Skyranger.
+function HandleMissionImage(array<byte> RawParams)
+{
+	local XComPlayerController PC;
+	local XComCoop_UIDropShipBriefing Briefing;
+
+	if (bIsHost || RawParams.Length == 0)
+	{
+		return;
+	}
+	HostMissionImagePath = class'XComGameStateNetworkManager'.static.GetCommandParam_String(RawParams);
+	PC = XComPlayerController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController());
+	Briefing = PC != none ? XComCoop_UIDropShipBriefing(PC.BriefingScreen) : none;
+	`log("Session: " $ OtherName() $ "'s picture of the mission is " $ HostMissionImagePath
+		$ (Briefing != none ? "; shown in the Skyranger" : ""),, 'XComCoop');
+	if (Briefing != none)
+	{
+		Briefing.LoadMissionImage(HostMissionImagePath);
+	}
+}
+
+/// Client (EndTacticalWatch): the host's mission is over and its game has left the summary for the
+/// Skyranger. This game does the same: on the transition map it shows the way back (TrySkyrangerScene),
+/// with the mission's history it still has, and waits there for the host's campaign, as it waited for the
+/// mission (the host listens again as soon as its Avenger runs: ListenWhenAvengerRuns).
+function RideHome()
+{
+	local PlayerController PC;
+	local string MapName;
+
+	MapName = `MAPS.GetTransitionMap();
+	PC = class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController();
+	if (MapName == "" || PC == none || IsOnTransitionMap())
+	{
+		return;
+	}
+	bSkyrangerRide = true;
+	bSkyrangerReturn = true;
+	bSkyrangerScenePending = true;
+	Say("Session: riding the Skyranger back while " $ OtherName() $ "'s game goes to the Avenger: open " $ MapName $ WATCH_GAME_OPTION);
+	NoteOwnTransition();
+	PC.ConsoleCommand("open " $ MapName $ WATCH_GAME_OPTION);
+}
+
+/// Client (OnWatchOver): the host's mission summary here too, when the frame that ended the battle has been
+/// shown: the game's own screen, as the host sees it (XComCoop_UIMissionSummary). Its Continue only closes it.
+function bool ShowClientSummary()
+{
+	local XComPresentationLayer TacticalPres;
+	local UITacticalHUD HUD;
+
+	if (!class'XComCoop_Config'.default.bClientGetsMissionSummary || !bEndFrameIn || bClientSummaryShown)
+	{
+		return false;
+	}
+	TacticalPres = XComPresentationLayer(class'XComCoop_Util'.static.GetPres());
+	if (TacticalPres == none || TacticalPres.ScreenStack == none)
+	{
+		return false;
+	}
+	bClientSummaryShown = true;
+	HUD = TacticalPres.GetTacticalHUD();
+	if (HUD != none)
+	{
+		HUD.Hide();
+	}
+	TacticalPres.ScreenStack.Push(TacticalPres.Spawn(class'XComCoop_UIMissionSummary', TacticalPres));
+	Say("Session: the mission's summary is on screen, as in " $ OtherName() $ "'s game");
+	return true;
+}
+
+/// Client (XComCoop_UIMissionSummary): its player closed the summary. The HUD again, with the box that says
+/// this game follows the host by itself.
+function OnClientSummaryClosed()
+{
+	local XComPresentationLayer TacticalPres;
+
+	TacticalPres = XComPresentationLayer(class'XComCoop_Util'.static.GetPres());
+	if (TacticalPres != none && TacticalPres.GetTacticalHUD() != none)
+	{
+		TacticalPres.GetTacticalHUD().Show();
+	}
+	if (!ShowMissionResult())
+	{
+		ShowBanner(strWatchTitle, Repl(strWatchOver, "%PLAYER", OtherName()), eUIState_Normal);
+	}
+}
+
+/// Client (TrySkyrangerScene): what is said in the Skyranger on the way to the mission: one of the
+/// mission's lines for it, picked the way the game picks it (XComPlayerController.StartDropshipNarrative,
+/// which the parcel manager calls while it builds the mission, so only in the host's game). The host's
+/// game picks one at random, and this game picks its own; most missions have one or two.
+function PlaySkyrangerVoice(XComPresentationLayerBase Pres)
+{
+	local XComGameStateHistory History;
+	local XComGameState_HeadquartersXCom XComHQ;
+	local XComGameState_HeadquartersAlien AlienHQ;
+	local XComGameState_MissionSite MissionState;
+	local X2MissionTemplate MissionTemplate;
+	local XComNarrativeMoment Moment;
+	local name MissionName;
+	local int Index;
+
+	if (!class'XComCoop_Config'.default.bSkyrangerVoice || Pres == none)
+	{
+		return;
+	}
+	History = `XCOMHISTORY;
+	XComHQ = XComGameState_HeadquartersXCom(History.GetSingleGameStateObjectForClass(class'XComGameState_HeadquartersXCom', true));
+	if (XComHQ == none || XComHQ.MissionRef.ObjectID == 0)
+	{
+		return;
+	}
+	MissionState = XComGameState_MissionSite(History.GetGameStateForObjectID(XComHQ.MissionRef.ObjectID));
+	if (MissionState == none)
+	{
+		return;
+	}
+	MissionName = MissionState.GeneratedMission.Mission.MissionName;
+	MissionTemplate = class'X2MissionTemplateManager'.static.GetMissionTemplateManager().FindMissionTemplate(MissionName);
+	if (MissionTemplate == none || MissionTemplate.PreMissionNarratives.Length == 0)
+	{
+		return;
+	}
+	if (MissionName == 'ChosenStrongholdShort' || MissionName == 'ChosenStrongholdLong')
+	{
+		// As in the game: the line that goes with how many Chosen have been beaten.
+		AlienHQ = XComGameState_HeadquartersAlien(History.GetSingleGameStateObjectForClass(class'XComGameState_HeadquartersAlien', true));
+		Index = AlienHQ != none ? Clamp(AlienHQ.NumAdventChosen - AlienHQ.GetNumLivingChosen(), 0, MissionTemplate.PreMissionNarratives.Length - 1) : 0;
+	}
+	else
+	{
+		Index = Rand(MissionTemplate.PreMissionNarratives.Length);
+	}
+	Moment = XComNarrativeMoment(`CONTENT.RequestGameArchetype(MissionTemplate.PreMissionNarratives[Index]));
+	if (Moment == none)
+	{
+		return;
+	}
+	Pres.UINarrative(Moment);
+	Say("Session: the Skyranger's line for the mission: " $ PathName(Moment));
 }
 
 /// Client (TrySkyrangerScene): the soldiers of MissionSquad into the Skyranger's seats, the way the game
 /// seats XComHQ.AllSquads (XComPlayerController.SetupDropshipMatinee). The pawns are kept on the player
-/// controller of that map, where the game keeps its own.
-function SeatMissionSquad(XComPlayerController PC)
+/// controller of that map, where the game keeps its own. Emotion: the faces the seats show ("Neutral" on
+/// the way there; on the way back as the game picks it, SkyrangerEmotion).
+function SeatMissionSquad(XComPlayerController PC, optional string Emotion = "Neutral")
 {
 	local XComGameStateHistory History;
 	local XComGameReplicationInfo GRI;
@@ -5436,10 +6292,43 @@ function SeatMissionSquad(XComPlayerController PC)
 		PC.DropshipPawnVariables.AddItem(PawnVariable);
 		if (GRI != none)
 		{
-			GRI.DoRemoteEvent(name(PawnVariable $ "_Neutral"));
+			GRI.DoRemoteEvent(name(PawnVariable $ "_" $ Emotion));
 		}
 		Seat++;
 	}
+}
+
+/// Client: the soldiers' faces in the Skyranger on the way back, as the game picks them
+/// (XComPlayerController.SetupDropshipMatinee): happy when everyone came back from a mission won, sad when
+/// it was lost or more than half did not come back, neutral otherwise.
+function string SkyrangerEmotion()
+{
+	local XComGameStateHistory History;
+	local XComGameState_BattleData BattleData;
+	local XComGameState_Unit Unit;
+	local float Lost, Total;
+	local int i;
+
+	History = `XCOMHISTORY;
+	BattleData = XComGameState_BattleData(History.GetSingleGameStateObjectForClass(class'XComGameState_BattleData', true));
+	for (i = 0; i < MissionSquad.Length; i++)
+	{
+		Unit = XComGameState_Unit(History.GetGameStateForObjectID(MissionSquad[i]));
+		if (Unit == none || !Unit.IsSoldier())
+		{
+			continue;
+		}
+		Total += 1.0;
+		if (!Unit.IsAlive() || Unit.bCaptured || Unit.IsBleedingOut())
+		{
+			Lost += 1.0;
+		}
+	}
+	if (BattleData == none || !BattleData.bLocalPlayerWon || (Total > 0 && Lost / Total > 0.5))
+	{
+		return "Sad";
+	}
+	return Lost == 0 ? "Happy" : "Neutral";
 }
 
 /// Client (XComCoop_WatchReplayMgr.StartWatching): does the mission the client has just loaded begin
@@ -5468,6 +6357,83 @@ function NoteDropInStarted()
 {
 	bDropInShown = true;
 	Say("Session: the drop from the Skyranger plays here before the mission goes on");
+}
+
+/// Client (OnLoadedToStrategy): is the campaign that came lost? The host's game shows the loss as its
+/// Avenger starts (XGGeoscape, with the aliens' victory: the film GP_Loss, then UIYouLose), a path this game
+/// does not take: it loads the campaign as a save. So the same is shown here (TryShowLoss).
+function NoteLossDue()
+{
+	local XComGameState_HeadquartersAlien AlienHQ;
+
+	AlienHQ = XComGameState_HeadquartersAlien(`XCOMHISTORY.GetSingleGameStateObjectForClass(class'XComGameState_HeadquartersAlien', true));
+	bLossDue = !bIsHost && class'XComCoop_Config'.default.bClientGetsLoss && AlienHQ != none && AlienHQ.bAlienFullGameVictory;
+	if (bLossDue)
+	{
+		Say("Session: the campaign from " $ OtherName() $ " is lost; the loss is shown here once the Avenger runs");
+	}
+}
+
+/// Client (MirrorGuard): the game's loss, as the host's game shows it: the film, then the screen with the
+/// campaign's numbers, from where the game goes back to the main menu.
+function TryShowLoss()
+{
+	local XComHQPresentationLayer HQPres;
+	local XComNarrativeMoment Moment;
+
+	if (!bLossDue || !IsStrategyRunning())
+	{
+		return;
+	}
+	HQPres = XComHQPresentationLayer(class'XComCoop_Util'.static.GetPres());
+	if (HQPres == none || HQPres.m_kAvengerHUD == none || !HQPres.m_kAvengerHUD.bIsInited)
+	{
+		return;
+	}
+	bLossDue = false;
+	Moment = XComNarrativeMoment(`CONTENT.RequestGameArchetype(LOSS_FILM));
+	if (Moment == none)
+	{
+		Say("Session: the campaign is lost; the loss screen (the film was not found)");
+		HQPres.UIYouLose();
+		return;
+	}
+	Say("Session: the campaign is lost; the loss film, then the loss screen");
+	HQPres.UINarrative(Moment, , OnLossFilmDone);
+}
+
+/// Client: the loss film is over (or was skipped).
+function OnLossFilmDone()
+{
+	local XComHQPresentationLayer HQPres;
+
+	HQPres = XComHQPresentationLayer(class'XComCoop_Util'.static.GetPres());
+	if (HQPres != none)
+	{
+		HQPres.UIYouLose();
+	}
+}
+
+/// Host (OnMapChanged, a timer on the Avenger after its own mission): listens again as soon as its Avenger
+/// runs, before the screens after the mission (the Skyranger landing, the report), not after them
+/// (OnBackFromMission). Then the client, which rode the Skyranger back (RideHome), loads the campaign and
+/// sees its report while the host sees its own, not a minute later. On 06.12.2026 the client got its
+/// report only when the host was back on the Avenger's overview.
+function ListenWhenAvengerRuns()
+{
+	if (!bIsHost || SessionState != eCoopState_HostAway || !bHostInMission || bHosting || bTacticalHosting
+		|| !class'XComCoop_Config'.default.bHostListensOnArrival || !class'XComCoop_Util'.static.IsInStrategy())
+	{
+		class'XComCoop_Timers'.static.Cancel(nameof(ListenWhenAvengerRuns), self);
+		return;
+	}
+	if (!IsStrategyRunning())
+	{
+		return;
+	}
+	class'XComCoop_Timers'.static.Cancel(nameof(ListenWhenAvengerRuns), self);
+	Say("Session: on the Avenger after the mission; listening for " $ OtherName() $ " before the screens after the mission");
+	ResumeAfterMission();
 }
 
 /// Client (OnLoadedToStrategy): back on the Avenger from a mission in the host's game. The report comes
@@ -5556,6 +6522,12 @@ function int FindAfterActionFrame()
 	if (XComHQ == none)
 	{
 		return 0;
+	}
+	if (XComHQ.MissionRef.ObjectID != 0 && XComHQ.Squad.Length > 0)
+	{
+		// The host's game is still in its post-mission screens (it listens as soon as its Avenger runs:
+		// ListenWhenAvengerRuns): the squad as it came home is the one there now.
+		return History.GetCurrentHistoryIndex();
 	}
 	Oldest = Max(1, History.GetCurrentHistoryIndex() - class'XComCoop_Config'.default.AfterActionSearchFrames);
 	for (i = History.GetCurrentHistoryIndex(); i >= Oldest && Found == 0; i--)
@@ -5735,7 +6707,32 @@ function SendMissionOver()
 	SendCommand(CMD_MISSION_OVER, Params);
 }
 
-/// Host (XComCoop_UIMissionSummaryListener): the summary is on screen, and the travel back to the
+/// Host (XComCoop_UIMissionSummaryListener, OnInit): the summary is on screen. The connection stays open
+/// until it goes (EndMissionServer), so that what the mission did last reaches the client: its last
+/// frames, with the one that ends the battle. On 06.12.2026 the connection closed as the summary showed,
+/// 8.5 s after the last update had gone out; the frames since never came, and the client could not say
+/// how the mission ended. With bHostKeepsMissionOpenOnSummary off it closes here, as before.
+function OnMissionSummaryShown()
+{
+	if (!bIsHost || !bTacticalHosting)
+	{
+		return;
+	}
+	SendMissionOver();
+	if (!class'XComCoop_Config'.default.bHostKeepsMissionOpenOnSummary)
+	{
+		EndMissionServer();
+		return;
+	}
+	Say("Session: the mission's summary is on screen; the last of the mission goes to " $ OtherName() $ " before the connection closes");
+	if (`XCOMHISTORY.GetCurrentHistoryIndex() > ClientHasIndex)
+	{
+		bMirrorDirty = true;
+	}
+	MirrorSendNow();
+}
+
+/// Host (XComCoop_UIMissionSummaryListener, OnRemoved): the summary goes, and the travel back to the
 /// Avenger comes next. No connection may be open then, as at the start of a mission (27.11.2026).
 /// Back to HostAway, so the Avenger listens again as in phase 4 (OnBackFromMission).
 function EndMissionServer()
@@ -5779,6 +6776,8 @@ function HandleWatchRequest()
 	}
 	Say("Session: " $ OtherName() $ " wants to watch the mission");
 	MirrorResyncs = 0;
+	// Before the mission: the client may still be in the Skyranger.
+	SendMissionImage();
 	SendCampaign();
 }
 
@@ -6066,6 +7065,12 @@ function OnWatchStarted(bool bReplayReady)
 	WatchOwnStates = 0;
 	// Step 2: the host says which soldiers are this player's when it hears of the arrival.
 	OwnedUnitIDs.Length = 0;
+	LentToMeIDs.Length = 0;
+	LentFromMeIDs.Length = 0;
+	HostVoices.Length = 0;
+	OwnVoiceKeys.Length = 0;
+	OwnVoicePaths.Length = 0;
+	OwnVoiceTimes.Length = 0;
 	bOrderPending = false;
 	OrderResultIndex = 0;
 	OrderSourceID = 0;
@@ -6240,7 +7245,8 @@ function HandleWatchUpdate()
 	`log("Session: mission update " $ (MirrorReceived + 1) $ " arrived, index " $ SyncedIndex $ " -> " $ Index
 		$ ", " $ WaitMs $ " ms after the word that it was on its way (this frame had run " $ HitchMs $ " ms; "
 		$ MirrorInMaxBytes $ " bytes seen on their way, the last " $ TransferMs $ " ms after the word)"
-		$ (FrameResult == 0 ? "" : (FrameResult > 0 ? ", as " $ FrameSyncGot $ " single frames" : ", single frames FAILED after " $ FrameSyncGot)),, 'XComCoop');
+		$ (FrameResult == 0 ? "" : (FrameResult > 0 ? ", as " $ FrameSyncGot $ " single frames" : ", single frames FAILED after " $ FrameSyncGot))
+		$ NetBaseInfo(`XCOMNETMANAGER),, 'XComCoop');
 	SyncedIndex = Index;
 	ExaminedUntil = Index;
 	MirrorReceived++;
@@ -6346,6 +7352,10 @@ function OnWatchOver()
 	bWatchOverShown = true;
 	Say("Session: the last of " $ OtherName() $ "'s mission has been shown (index " $ SyncedIndex
 		$ ", the game state that ends the battle " $ (bEndFrameIn ? "came" : "did not come") $ ")");
+	if (ShowClientSummary())
+	{
+		return;
+	}
 	if (!ShowMissionResult())
 	{
 		ShowBanner(strWatchTitle, Repl(strWatchOver, "%PLAYER", OtherName()), eUIState_Normal);
@@ -6418,6 +7428,12 @@ function EndTacticalWatch()
 	bWatchRequested = false;
 	bWatchMapPending = false;
 	OwnedUnitIDs.Length = 0;
+	LentToMeIDs.Length = 0;
+	LentFromMeIDs.Length = 0;
+	HostVoices.Length = 0;
+	OwnVoiceKeys.Length = 0;
+	OwnVoicePaths.Length = 0;
+	OwnVoiceTimes.Length = 0;
 	bOrderPending = false;
 	bConnectionLost = !bMissionOverHeard;
 	bClosedConnectionCleared = false;
@@ -6429,6 +7445,11 @@ function EndTacticalWatch()
 	}
 	StartAutoRejoin();
 	NotifyChanged();
+	if (bMissionOverHeard && class'XComCoop_Config'.default.bClientRidesHome)
+	{
+		// The host's game has left the summary for the Skyranger; this one follows.
+		RideHome();
+	}
 }
 
 /// Client: the replay of the host's mission ends: at once (bNow), because the campaign is about to
@@ -6571,6 +7592,10 @@ function SendOwners(optional bool bQuiet)
 		return;
 	}
 	WriteSquad(ClientUnitIDs, Params);
+	// Which of them are lent to the client, and which of the client's own the host commands now
+	// (UpdateLentUnits).
+	WriteSquad(LentToClientIDs, Params);
+	WriteSquad(LentToHostIDs, Params);
 	SendCommand(CMD_OWNERS, Params);
 	if (ClientUnitIDs.Length > 0 && !bQuiet)
 	{
@@ -6580,30 +7605,57 @@ function SendOwners(optional bool bQuiet)
 
 /// Client: the soldiers this player controls in the host's mission. The list comes again when it
 /// changes: a unit this player's soldier took control of is on it for as long as that lasts
-/// (UpdateBorrowedUnits).
+/// (UpdateBorrowedUnits), and so are soldiers lent while one of the players has none of its own in the
+/// fight (UpdateLentUnits). Then come which of them are lent to this player, and which of its own the
+/// host's player commands meanwhile.
 function HandleOwners(array<byte> RawParams)
 {
-	local array<int> Before, Gained;
-	local int i;
+	local XComTacticalController TacticalController;
+	local array<int> Before, Gained, ToMeBefore, FromMeBefore, Changed;
+	local int i, ActiveID;
 
 	if (bIsHost)
 	{
 		return;
 	}
 	Before = OwnedUnitIDs;
+	ToMeBefore = LentToMeIDs;
+	FromMeBefore = LentFromMeIDs;
 	ReadSquadParams(RawParams, OwnedUnitIDs);
-	Say("Session: this player controls " $ OwnedUnitIDs.Length $ " soldiers in " $ OtherName() $ "'s mission: " $ UnitNames(OwnedUnitIDs));
+	LentToMeIDs.Length = 0;
+	LentFromMeIDs.Length = 0;
+	if (RawParams.Length > 0)
+	{
+		ReadSquadParams(RawParams, LentToMeIDs);
+	}
+	if (RawParams.Length > 0)
+	{
+		ReadSquadParams(RawParams, LentFromMeIDs);
+	}
+	Say("Session: this player controls " $ OwnedUnitIDs.Length $ " soldiers in " $ OtherName() $ "'s mission: " $ UnitNames(OwnedUnitIDs)
+		$ (LentToMeIDs.Length > 0 ? "; lent by " $ OtherName() $ ": " $ UnitNames(LentToMeIDs) : "")
+		$ (LentFromMeIDs.Length > 0 ? "; lent to " $ OtherName() $ ": " $ UnitNames(LentFromMeIDs) : ""));
+	if (Before.Length == 0 && OwnedUnitIDs.Length > 0)
+	{
+		ShowBanner(strSquadTitle, Repl(Repl(strSquadYours, "%PLAYER", OtherName()), "%NAMES", ShortUnitNames(OwnedUnitIDs)), eUIState_Good);
+	}
+	ListNewIn(LentToMeIDs, ToMeBefore, Changed);
+	ShowLendBanner(Changed, true, false);
+	ListNewIn(ToMeBefore, LentToMeIDs, Changed);
+	ShowLendBanner(Changed, true, true);
+	ListNewIn(LentFromMeIDs, FromMeBefore, Changed);
+	ShowLendBanner(Changed, false, false);
+	ListNewIn(FromMeBefore, LentFromMeIDs, Changed);
+	ShowLendBanner(Changed, false, true);
 	if (Before.Length == 0)
 	{
-		if (OwnedUnitIDs.Length > 0)
-		{
-			ShowBanner(strSquadTitle, Repl(Repl(strSquadYours, "%PLAYER", OtherName()), "%NAMES", ShortUnitNames(OwnedUnitIDs)), eUIState_Good);
-		}
 		return;
 	}
 	for (i = 0; i < OwnedUnitIDs.Length; i++)
 	{
-		if (Before.Find(OwnedUnitIDs[i]) == INDEX_NONE)
+		// Lent soldiers, and this player's own back from the host, have their own banner.
+		if (Before.Find(OwnedUnitIDs[i]) == INDEX_NONE && LentToMeIDs.Find(OwnedUnitIDs[i]) == INDEX_NONE
+			&& FromMeBefore.Find(OwnedUnitIDs[i]) == INDEX_NONE)
 		{
 			Gained.AddItem(OwnedUnitIDs[i]);
 		}
@@ -6611,6 +7663,210 @@ function HandleOwners(array<byte> RawParams)
 	if (Gained.Length > 0)
 	{
 		ShowBanner(strSquadTitle, Repl(strSquadGained, "%NAMES", ShortUnitNames(Gained)), eUIState_Good);
+	}
+	// The soldier selected here is no longer this player's: on to one that is.
+	TacticalController = XComTacticalController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController());
+	ActiveID = TacticalController != none ? TacticalController.GetActiveUnitStateRef().ObjectID : 0;
+	if (ActiveID != 0 && Before.Find(ActiveID) != INDEX_NONE && OwnedUnitIDs.Find(ActiveID) == INDEX_NONE && OwnedUnitIDs.Length > 0)
+	{
+		SelectNextOwnedUnit();
+	}
+}
+
+/// The IDs in List that are not in Other.
+static function ListNewIn(const out array<int> List, const out array<int> Other, out array<int> NewIn)
+{
+	local int i;
+
+	NewIn.Length = 0;
+	for (i = 0; i < List.Length; i++)
+	{
+		if (Other.Find(List[i]) == INDEX_NONE)
+		{
+			NewIn.AddItem(List[i]);
+		}
+	}
+}
+
+/// Both: the banner for soldiers lent while one of the players has none of its own in the fight
+/// (UpdateLentUnits). bToMe: lent to this player (else by it); bBack: they go back to their own player.
+function ShowLendBanner(const out array<int> UnitIDs, bool bToMe, bool bBack)
+{
+	local string Text;
+
+	if (UnitIDs.Length == 0)
+	{
+		return;
+	}
+	if (bToMe)
+	{
+		Text = bBack ? strSquadLentToYouBack : strSquadLentToYou;
+	}
+	else
+	{
+		Text = bBack ? strSquadLentByYouBack : strSquadLentByYou;
+	}
+	ShowBanner(strSquadTitle, Repl(Repl(Text, "%PLAYER", OtherName()), "%NAMES", ShortUnitNames(UnitIDs)), bBack ? eUIState_Normal : eUIState_Good);
+}
+
+/// Host, a few times a second in a shared mission (TacticalFrame): a player none of whose own soldiers
+/// is in the fight gets half of the other player's for as long as that lasts. In Lost and Abandoned the
+/// second squad (the client's) only comes in the second part (X2MissionSet.GetLostAndAbandonedSquad), and
+/// on 06.12.2026 the client watched the whole first part with nothing to command. In the fight: what the
+/// game lets a player command (XGPlayer.GetPlayableUnits: on the map, alive, not unconscious, bleeding
+/// out or in stasis), without turrets and units under XCOM's mind control. So the same goes for a player
+/// whose soldiers have all fallen or left. The lender keeps the bigger half, and the soldier its player
+/// has selected. Lent soldiers go back as soon as one of the borrower's own is in the fight again.
+/// Nothing is lent to a client that is not in the mission, and what was lent to it comes back then.
+/// A client that took no soldiers of its own (squad select) gets none lent either.
+///
+/// Read from the game's code; not yet seen running (built 06.12.2026).
+function UpdateLentUnits()
+{
+	local X2TacticalGameRuleset Rules;
+	local XGPlayer PlayerVisualizer;
+	local XComTacticalController TacticalController;
+	local array<XComGameState_Unit> Units;
+	local array<int> HostOwn, ClientOwn, Moved;
+	local int i, ActiveID;
+	local bool bChanged, bClientHasOwn, bLentToClientIn, bLentToHostIn;
+
+	if (!bIsHost || !bTacticalHosting || bMissionEnded || !class'XComCoop_Config'.default.bLendSoldiers)
+	{
+		return;
+	}
+	if (!ClientHoldsTurn())
+	{
+		if (LentToClientIDs.Length > 0)
+		{
+			Moved = LentToClientIDs;
+			for (i = 0; i < Moved.Length; i++)
+			{
+				ClientUnitIDs.RemoveItem(Moved[i]);
+			}
+			LentToClientIDs.Length = 0;
+			Say("Session: " $ OtherName() $ " is not in the mission; the soldiers lent there are ours again: " $ UnitNames(Moved));
+			ShowLendBanner(Moved, false, true);
+		}
+		return;
+	}
+	Rules = `TACTICALRULES;
+	if (Rules == none)
+	{
+		return;
+	}
+	PlayerVisualizer = XGPlayer(`XCOMHISTORY.GetVisualizer(Rules.GetLocalClientPlayerObjectID()));
+	if (PlayerVisualizer == none)
+	{
+		return;
+	}
+	PlayerVisualizer.GetPlayableUnits(Units, true);
+	for (i = 0; i < Units.Length; i++)
+	{
+		if (Units[i].IsMindControlled())
+		{
+			continue;
+		}
+		if (LentToClientIDs.Find(Units[i].ObjectID) != INDEX_NONE)
+		{
+			bLentToClientIn = true;
+		}
+		else if (LentToHostIDs.Find(Units[i].ObjectID) != INDEX_NONE)
+		{
+			bLentToHostIn = true;
+		}
+		else if (ClientUnitIDs.Find(Units[i].ObjectID) != INDEX_NONE)
+		{
+			ClientOwn.AddItem(Units[i].ObjectID);
+		}
+		else
+		{
+			HostOwn.AddItem(Units[i].ObjectID);
+		}
+	}
+	bHostHadOwnOnMap = bHostHadOwnOnMap || HostOwn.Length > 0;
+	// Back to their own player first, once one of the borrower's own is in the fight again.
+	if (LentToClientIDs.Length > 0 && ClientOwn.Length > 0)
+	{
+		Moved = LentToClientIDs;
+		for (i = 0; i < Moved.Length; i++)
+		{
+			ClientUnitIDs.RemoveItem(Moved[i]);
+		}
+		LentToClientIDs.Length = 0;
+		bLentToClientIn = false;
+		bChanged = true;
+		Say("Session: one of " $ OtherName() $ "'s own soldiers is in the fight again; ours again: " $ UnitNames(Moved));
+		ShowLendBanner(Moved, false, true);
+	}
+	if (LentToHostIDs.Length > 0 && HostOwn.Length > 0)
+	{
+		Moved = LentToHostIDs;
+		for (i = 0; i < Moved.Length; i++)
+		{
+			if (ClientUnitIDs.Find(Moved[i]) == INDEX_NONE)
+			{
+				ClientUnitIDs.AddItem(Moved[i]);
+			}
+		}
+		LentToHostIDs.Length = 0;
+		bLentToHostIn = false;
+		bChanged = true;
+		Say("Session: one of our own soldiers is in the fight again; " $ OtherName() $ "'s again: " $ UnitNames(Moved));
+		ShowLendBanner(Moved, true, true);
+	}
+	// A player with nothing of its own in the fight, and nothing lent to it there either.
+	bClientHasOwn = LentToHostIDs.Length > 0;
+	for (i = 0; !bClientHasOwn && i < ClientUnitIDs.Length; i++)
+	{
+		bClientHasOwn = BorrowedUnitIDs.Find(ClientUnitIDs[i]) == INDEX_NONE && LentToClientIDs.Find(ClientUnitIDs[i]) == INDEX_NONE;
+	}
+	if (bClientHasOwn && ClientOwn.Length == 0 && !bLentToClientIn && HostOwn.Length >= 2)
+	{
+		TacticalController = XComTacticalController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController());
+		ActiveID = TacticalController != none ? TacticalController.GetActiveUnitStateRef().ObjectID : 0;
+		PickToLend(HostOwn, ActiveID, Moved);
+		for (i = 0; i < Moved.Length; i++)
+		{
+			LentToClientIDs.AddItem(Moved[i]);
+			ClientUnitIDs.AddItem(Moved[i]);
+		}
+		bChanged = true;
+		Say("Session: none of " $ OtherName() $ "'s own soldiers is in the fight; lent there until one is: " $ UnitNames(Moved));
+		ShowLendBanner(Moved, false, false);
+	}
+	else if (bHostHadOwnOnMap && HostOwn.Length == 0 && !bLentToHostIn && ClientOwn.Length >= 2)
+	{
+		PickToLend(ClientOwn, 0, Moved);
+		for (i = 0; i < Moved.Length; i++)
+		{
+			LentToHostIDs.AddItem(Moved[i]);
+			ClientUnitIDs.RemoveItem(Moved[i]);
+		}
+		bChanged = true;
+		Say("Session: none of our own soldiers is in the fight; " $ OtherName() $ " lends us until one is: " $ UnitNames(Moved));
+		ShowLendBanner(Moved, true, false);
+	}
+	if (bChanged && ClientPresent())
+	{
+		SendOwners(true);
+	}
+}
+
+/// Host (UpdateLentUnits): the soldiers to lend out of a player's own in the fight, in the game's order:
+/// the last half, rounded down, and not KeepID while another can go instead.
+static function PickToLend(const out array<int> Own, int KeepID, out array<int> Picked)
+{
+	local int Count, i;
+
+	Picked.Length = 0;
+	Count = Own.Length / 2;
+	for (i = Own.Length - 1; i >= 0 && Picked.Length < Count; i--)
+	{
+		if (Own[i] != KeepID)
+		{
+			Picked.AddItem(Own[i]);
+		}
 	}
 }
 
@@ -6725,7 +7981,8 @@ function bool ClientMayGiveOrders()
 	{
 		return false;
 	}
-	if (NextOwnedUnitWithActions(0) != 0)
+	// While something is still being shown, a soldier of this player's that is not part of it.
+	if (NextOwnedUnitWithActions(0, 1, class'XComGameStateVisualizationMgr'.static.VisualizerBusy()) != 0)
 	{
 		return true;
 	}
@@ -6846,7 +8103,10 @@ static function bool IsOnXComSide(XComGameState_Unit UnitState)
 
 /// Client: the next of its soldiers after AfterID (0 = from the first) that can still act, or 0. With a
 /// negative Direction the one before it (the game's "previous soldier"). AfterID itself comes last.
-function int NextOwnedUnitWithActions(int AfterID, optional int Direction = 1)
+/// With bSkipShown not one whose action is still being shown (a soldier still on its way): selecting it
+/// would take the camera that follows it (XComTacticalController.Visualizer_SelectUnit tells everything
+/// being shown that a new soldier was selected).
+function int NextOwnedUnitWithActions(int AfterID, optional int Direction = 1, optional bool bSkipShown)
 {
 	local X2TacticalGameRuleset Rules;
 	local XComGameState_Unit UnitState;
@@ -6873,12 +8133,21 @@ function int NextOwnedUnitWithActions(int AfterID, optional int Direction = 1)
 			Index += Count;
 		}
 		UnitState = XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(OwnedUnitIDs[Index]));
-		if (IsOnXComSide(UnitState) && Rules.UnitHasActionsAvailable(UnitState))
+		if (IsOnXComSide(UnitState) && Rules.UnitHasActionsAvailable(UnitState) && !(bSkipShown && IsUnitBeingShown(OwnedUnitIDs[Index])))
 		{
 			return OwnedUnitIDs[Index];
 		}
 	}
 	return 0;
+}
+
+/// Client: is an action of this unit still being shown, or waiting to be?
+static function bool IsUnitBeingShown(int UnitID)
+{
+	local Actor Visualizer;
+
+	Visualizer = `XCOMHISTORY.GetVisualizer(UnitID);
+	return Visualizer != none && `XCOMVISUALIZATIONMGR.IsActorBeingVisualized(Visualizer, true);
 }
 
 /// Client (the replay manager): the player may give an order from now. The game's own ways to
@@ -6890,6 +8159,7 @@ function OnOrderModeBegan()
 	local XComPresentationLayer TacticalPres;
 	local XComGameState_Unit UnitState;
 	local int Current, Pick;
+	local bool bBusy;
 
 	TacticalController = XComTacticalController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController());
 	if (TacticalController == none)
@@ -6917,13 +8187,25 @@ function OnOrderModeBegan()
 		Current = OrderSourceID;
 	}
 	UnitState = XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(Current));
+	bBusy = class'XComGameStateVisualizationMgr'.static.VisualizerBusy();
+	DeferredSelectID = 0;
+	if (bBusy && OwnedUnitIDs.Find(Current) != INDEX_NONE && IsUnitBeingShown(Current))
+	{
+		// The player's soldier is still on its way. In the game it stays selected, with the camera on it,
+		// until its player changes soldier (Tab). Selecting it again here would take that camera
+		// (Visualizer_SelectUnit), and selecting another would move the camera off it; so neither until it
+		// has arrived (TickOrderMode) or the player presses Tab.
+		DeferredSelectID = Current;
+		RefreshHudForOtherPlayer();
+		return;
+	}
 	if (OwnedUnitIDs.Find(Current) != INDEX_NONE && IsOnXComSide(UnitState) && `TACTICALRULES.UnitHasActionsAvailable(UnitState))
 	{
 		Pick = Current;
 	}
 	else
 	{
-		Pick = NextOwnedUnitWithActions(Current);
+		Pick = NextOwnedUnitWithActions(Current, 1, bBusy);
 	}
 	SelectOwnedUnit(Pick);
 	// The ability bar as the campaign is now. The game draws it again when everything has been shown
@@ -6937,6 +8219,33 @@ function OnOrderModeBegan()
 /// Client: the frames from the host play again; no order until they are shown.
 function OnOrderModeEnded()
 {
+	DeferredSelectID = 0;
+}
+
+/// Client (the replay manager, every tick while orders can be given): the soldier that was still on its way
+/// when the orders began (OnOrderModeBegan) has arrived: it is under control again, or the next one that
+/// can act if it cannot.
+function TickOrderMode()
+{
+	local XComGameState_Unit UnitState;
+	local int Pick;
+
+	if (DeferredSelectID == 0 || IsUnitBeingShown(DeferredSelectID))
+	{
+		return;
+	}
+	Pick = DeferredSelectID;
+	DeferredSelectID = 0;
+	UnitState = XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(Pick));
+	if (!IsOnXComSide(UnitState) || !`TACTICALRULES.UnitHasActionsAvailable(UnitState))
+	{
+		Pick = NextOwnedUnitWithActions(Pick, 1, class'XComGameStateVisualizationMgr'.static.VisualizerBusy());
+	}
+	if (Pick != 0)
+	{
+		SelectOwnedUnit(Pick);
+		RefreshHudForOtherPlayer();
+	}
 }
 
 function SelectOwnedUnit(int UnitID)
@@ -6990,9 +8299,12 @@ function SelectNextOwnedUnit(optional int Direction = 1)
 		}
 		return;
 	}
-	Pick = NextOwnedUnitWithActions(TacticalController.GetActiveUnitStateRef().ObjectID, Direction);
+	Pick = NextOwnedUnitWithActions(TacticalController.GetActiveUnitStateRef().ObjectID, Direction,
+		class'XComGameStateVisualizationMgr'.static.VisualizerBusy());
 	if (Pick != 0 && Pick != TacticalController.GetActiveUnitStateRef().ObjectID)
 	{
+		// The player chose; a soldier still on its way is not taken back when it arrives.
+		DeferredSelectID = 0;
 		SelectOwnedUnit(Pick);
 	}
 }
@@ -8467,7 +9779,7 @@ function bool OnFramesInOrderMode()
 	UnitState = XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(Current));
 	if (OwnedUnitIDs.Find(Current) == INDEX_NONE || !IsOnXComSide(UnitState) || !`TACTICALRULES.UnitHasActionsAvailable(UnitState))
 	{
-		Pick = NextOwnedUnitWithActions(Current);
+		Pick = NextOwnedUnitWithActions(Current, 1, class'XComGameStateVisualizationMgr'.static.VisualizerBusy());
 		if (Pick == 0)
 		{
 			return false;
@@ -8529,12 +9841,15 @@ function TacticalFrame(float DeltaTime)
 	if (bIsHost)
 	{
 		UpdateBorrowedUnits();
+		UpdateLentUnits();
+		ForwardMissionVoices();
 		SharedTurnTick();
 	}
 	else
 	{
 		ClientTurnTick();
 		EnsureTacticalKeys();
+		PlayHostVoices();
 	}
 	EnsureTacticalPanel();
 }
@@ -9468,6 +10783,32 @@ function bool ClientEndsTurnThroughHost()
 	return !bIsHost && bWatchingTactical && OwnedUnitIDs.Length > 0;
 }
 
+/// Client (XComCoop_UITacticalHUD_MouseControls): one of the buttons at the bottom left of the HUD.
+/// 1 = End Turn, 2 = next soldier, 3 = previous soldier. They do what the keys do here
+/// (OnTacticalHudInput). False = not in a mission of the host's with soldiers of this player's: the
+/// game's own button then.
+function bool OnClientHudButton(int Button)
+{
+	if (bIsHost || !bWatchingTactical || OwnedUnitIDs.Length == 0)
+	{
+		return false;
+	}
+	switch (Button)
+	{
+	case 1:
+		`log("Session: the HUD's End Turn button",, 'XComCoop');
+		RequestEndTurn();
+		return true;
+	case 2:
+		SelectNextOwnedUnit(1);
+		return true;
+	case 3:
+		SelectNextOwnedUnit(-1);
+		return true;
+	}
+	return false;
+}
+
 // --- Phase 5, step 4: starting a mission together ---------------------------------------------------
 //
 // DESIGN.md, chapter 5 and phase 5: the one who starts a mission chooses, on squad select, whether it
@@ -9572,6 +10913,162 @@ function OnSquadSelectOpened(UIScreen Screen)
 		// Step 6: the other player chooses its half of the squad on its own screen.
 		ShareSquadSelect(UISquadSelect(Screen), true);
 	}
+	if (bIsHost && Screen.Movie != none && Screen.Movie.Stack != none)
+	{
+		// The controller's button for LAUNCH goes past the button itself (UISquadSelect.OnUnrealCommand).
+		Screen.Movie.Stack.SubscribeToOnInputForScreen(Screen, OnHostSquadSelectInput);
+	}
+}
+
+// --- Phase 5: both READY before the mission starts --------------------------------------------------
+//
+// Wished for on 06.12.2026: the mission starts when both players are ready, and both see who is. The
+// client has READY on its copy of squad select (step 6). The host's LAUNCH stays the game's button, but
+// while squad select is shared it counts as the host's READY when the client is not ready yet
+// (OnHostLaunchClicked); the mission starts as soon as both are (HandleSquadReady). The lines at the top
+// of squad select say where each player stands (SquadSelectPanelInfo).
+
+/// Host: does the host's LAUNCH wait for the client's READY now?
+function bool HostLaunchGateActive()
+{
+	return bIsHost && bSquadSelectShared && class'XComCoop_Config'.default.bBothReadyToLaunch && TogetherOffered();
+}
+
+/// Host (SquadSelectTick): LAUNCH on the host's squad select goes through OnHostLaunchClicked while the
+/// launch waits for both; otherwise it is the game's own again. The game makes the button again whenever it
+/// redraws the screen, so this is put back on every look. Not while the button is the one for the next
+/// squad (a mission with two squads, before the last one).
+function GuardHostLaunchButton(UISquadSelect SquadSelect)
+{
+	if (SquadSelect == none || SquadSelect.LaunchButton == none || SquadSelect.bLaunched)
+	{
+		return;
+	}
+	if (SquadSelect.XComHQ != none && SquadSelect.XComHQ.AllSquads.Length < SquadSelect.SquadCount - 1)
+	{
+		return;
+	}
+	if (HostLaunchGateActive())
+	{
+		SquadSelect.LaunchButton.OnClickedDelegate = OnHostLaunchClicked;
+	}
+	else
+	{
+		SquadSelect.LaunchButton.OnClickedDelegate = SquadSelect.OnLaunchMission;
+	}
+}
+
+/// Host: LAUNCH (the button, or the controller's) while squad select is shared. With the client READY the
+/// mission starts; otherwise the host is READY now (or not any more, on a second press), and the mission
+/// starts when the client is too.
+function OnHostLaunchClicked(UIButton Button)
+{
+	local UISquadSelect SquadSelect;
+
+	SquadSelect = OpenSquadSelect();
+	if (SquadSelect == none || SquadSelect.bLaunched)
+	{
+		return;
+	}
+	if (!HostLaunchGateActive() || bClientSquadReady)
+	{
+		LaunchSharedSquad(SquadSelect);
+		return;
+	}
+	if (!SquadSelect.CanLaunchMission())
+	{
+		SquadSelect.Movie.Pres.PlayUISound(eSUISound_MenuClose);
+		return;
+	}
+	bHostSquadReady = !bHostSquadReady;
+	SendHostSquadReady();
+	SquadSelect.Movie.Pres.PlayUISound(eSUISound_MenuSelect);
+	Say("Session: " $ (bHostSquadReady ? "READY: the mission starts when " $ OtherName() $ " is READY too" : "not ready after all"));
+	if (bHostSquadReady)
+	{
+		ShowBanner(strSquadSelectTitle, Repl(strSquadHostWaitsReady, "%PLAYER", OtherName()), eUIState_Normal);
+	}
+	NotifyChanged();
+}
+
+/// Host: the game's own launch, as if its player had pressed LAUNCH with nothing waiting.
+function LaunchSharedSquad(UISquadSelect SquadSelect)
+{
+	if (SquadSelect == none || SquadSelect.bLaunched)
+	{
+		return;
+	}
+	Say("Session: launching the mission" $ (bSquadSelectShared ? " (both players are READY)" : ""));
+	SquadSelect.OnLaunchMission(SquadSelect.LaunchButton);
+}
+
+/// Host (a timer from HandleSquadReady, not from inside the network's call): both are READY.
+function LaunchWhenBothReady()
+{
+	if (!bIsHost || !bHostSquadReady || !bClientSquadReady || !HostLaunchGateActive())
+	{
+		return;
+	}
+	LaunchSharedSquad(OpenSquadSelect());
+}
+
+/// Host: tells the client whether the host's player is READY.
+function SendHostSquadReady()
+{
+	local array<byte> Params;
+
+	if (!bIsHost || !class'XComCoop_Util'.static.IsConnected())
+	{
+		return;
+	}
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Bool(bHostSquadReady, Params);
+	SendCommand(CMD_SQUAD_HOST_READY, Params);
+}
+
+/// Client: the host's player is READY, or not any more.
+function HandleSquadHostReady(array<byte> RawParams)
+{
+	local bool bReady;
+
+	if (bIsHost || RawParams.Length == 0)
+	{
+		return;
+	}
+	bReady = class'XComGameStateNetworkManager'.static.GetCommandParam_Bool(RawParams) && bSquadSelectShared;
+	if (bReady == bHostSquadReady)
+	{
+		return;
+	}
+	bHostSquadReady = bReady;
+	Say("Session: " $ OtherName() $ (bReady ? " is READY" : " is choosing again"));
+	if (bReady && !bClientSquadReady)
+	{
+		ShowBanner(strSquadSelectTitle, Repl(strSquadClientMustReady, "%PLAYER", OtherName()), eUIState_Good);
+	}
+	NotifyChanged();
+}
+
+/// Host (the input of its squad select, Highlander's SubscribeToOnInputForScreen): the controller's button
+/// for LAUNCH waits for both, as the button on screen does.
+function bool OnHostSquadSelectInput(UIScreen Screen, int iInput, int ActionMask)
+{
+	local UISquadSelect SquadSelect;
+
+	SquadSelect = UISquadSelect(Screen);
+	if (iInput != class'UIUtilities_Input'.const.FXS_BUTTON_X || SquadSelect == none || !HostLaunchGateActive() || bClientSquadReady)
+	{
+		return false;
+	}
+	if (SquadSelect.XComHQ != none && SquadSelect.XComHQ.AllSquads.Length < SquadSelect.SquadCount - 1)
+	{
+		// The button for the next squad: the game's own.
+		return false;
+	}
+	if ((ActionMask & class'UIUtilities_Input'.const.FXS_ACTION_RELEASE) != 0)
+	{
+		OnHostLaunchClicked(SquadSelect.LaunchButton);
+	}
+	return true;
 }
 
 function OnTogetherClicked(UIButton Button)
@@ -10037,6 +11534,7 @@ function ShareSquadSelect(UISquadSelect SquadSelect, bool bShare)
 		{
 			bSquadSelectShared = false;
 			bClientSquadReady = false;
+			bHostSquadReady = false;
 			bClientUnitsPreset = false;
 			PresetClientUnitIDs.Length = 0;
 			SendSquadSelect(false, false);
@@ -10065,18 +11563,27 @@ function ShareSquadSelect(UISquadSelect SquadSelect, bool bShare)
 	}
 	if (SquadSelect.SquadCount > 1)
 	{
-		Say("Session: this mission takes " $ SquadSelect.SquadCount $ " squads; the host chooses them, and the squad is split when the mission starts");
-		return;
+		// The game's screen for more than one squad shows one at a time. The host chooses them; the client
+		// sees them as they are chosen and says READY, and commands the second squad when the mission starts
+		// (OnMissionStart). Before 06.12.2026 such a squad select was not shared at all, and the client
+		// opened the mission on its own Geoscape to see it.
+		ClientSquadSlots.Length = 0;
+		Say("Session: this mission takes " $ SquadSelect.SquadCount $ " squads; the host chooses them, " $ OtherName()
+			$ " sees them and gets the second one when the mission starts");
 	}
-	ComputeClientSquadSlots(SquadSelect, ClientSquadSlots);
-	if (ClientSquadSlots.Length == 0)
+	else
 	{
-		return;
+		ComputeClientSquadSlots(SquadSelect, ClientSquadSlots);
+		if (ClientSquadSlots.Length == 0)
+		{
+			return;
+		}
 	}
 	XComHQ = class'XComCoop_Requests'.static.GetXComHQ();
 	bSquadSelectShared = true;
 	SharedSquadMissionID = XComHQ != none ? XComHQ.MissionRef.ObjectID : 0;
 	bClientSquadReady = false;
+	bHostSquadReady = false;
 	SnapshotClientSquad();
 	EnsureSquadSelectPanel(SquadSelect);
 	SendSquadSelect(true, false);
@@ -10117,6 +11624,12 @@ function SnapshotClientSquad()
 		return;
 	}
 	PresetClientUnitIDs.Length = 0;
+	if (ClientSquadSlots.Length == 0)
+	{
+		// A mission with more than one squad: the client gets the second (OnMissionStart).
+		bClientUnitsPreset = false;
+		return;
+	}
 	for (i = 0; i < ClientSquadSlots.Length; i++)
 	{
 		Slot = ClientSquadSlots[i];
@@ -10137,7 +11650,12 @@ function SquadSelectTick(UISquadSelect SquadSelect)
 	local UISquadSelect_ListItem ListItem;
 	local int i;
 
-	if (!bIsHost || !bSquadSelectShared || SquadSelect == none)
+	if (!bIsHost || SquadSelect == none)
+	{
+		return;
+	}
+	GuardHostLaunchButton(SquadSelect);
+	if (!bSquadSelectShared)
 	{
 		return;
 	}
@@ -10147,6 +11665,7 @@ function SquadSelectTick(UISquadSelect SquadSelect)
 		// The places are kept for the mission; the client's copy closes now, not when the walk to the
 		// Skyranger is over.
 		bSquadSelectShared = false;
+		bHostSquadReady = false;
 		SendSquadSelect(false, true);
 		Say("Session: the squad is launched; " $ OtherName() $ " commands " $ PresetClientUnitIDs.Length $ " of its soldiers: " $ UnitNames(PresetClientUnitIDs));
 		return;
@@ -10258,19 +11777,31 @@ function bool SquadSelectPanelInfo(out string Status)
 	Names = Theirs.Length > 0 ? ShortUnitNames(Theirs) : strSquadSelectNobody;
 	if (bIsHost)
 	{
-		Status = Repl(Repl(strSquadSelectPanelHost, "%PLAYER", OtherName()), "%NAMES", Names) $ "<br>"
-			$ (bClientSquadReady
-				? class'UIUtilities_Text'.static.GetColoredText(Repl(strSquadSelectOtherReady, "%PLAYER", OtherName()), eUIState_Good)
-				: Repl(strSquadSelectOtherChoosing, "%PLAYER", OtherName()));
+		Status = ClientSquadSlots.Length == 0 ? Repl(strSquadSelectPanelSecondSquadHost, "%PLAYER", OtherName())
+			: Repl(Repl(strSquadSelectPanelHost, "%PLAYER", OtherName()), "%NAMES", Names);
+		Status $= "<br>" $ ReadyLine(bHostSquadReady, bClientSquadReady);
+		if (HostLaunchGateActive() && !bHostSquadReady && !bClientSquadReady)
+		{
+			Status $= "  " $ strSquadHostLaunchIsReady;
+		}
 	}
 	else
 	{
-		Status = Repl(Repl(strSquadSelectPanelClient, "%PLAYER", OtherName()), "%NAMES", Names) $ "<br>"
-			$ (bClientSquadReady
-				? class'UIUtilities_Text'.static.GetColoredText(Repl(strSquadSelectYouReady, "%PLAYER", OtherName()), eUIState_Good)
-				: strSquadSelectPressReady);
+		Status = ClientSquadSlots.Length == 0 ? Repl(strSquadSelectPanelSecondSquadClient, "%PLAYER", OtherName())
+			: Repl(Repl(strSquadSelectPanelClientBoth, "%PLAYER", OtherName()), "%NAMES", Names);
+		Status $= "<br>" $ ReadyLine(bClientSquadReady, bHostSquadReady);
 	}
 	return true;
+}
+
+/// Both (SquadSelectPanelInfo): "You: READY   Echo: still choosing".
+function string ReadyLine(bool bMine, bool bTheirs)
+{
+	local string Mine, Theirs;
+
+	Mine = bMine ? class'UIUtilities_Text'.static.GetColoredText(strSquadReadyIs, eUIState_Good) : strSquadReadyNot;
+	Theirs = bTheirs ? class'UIUtilities_Text'.static.GetColoredText(strSquadReadyIs, eUIState_Good) : strSquadReadyNot;
+	return Repl(strSquadReadyYou, "%STATE", Mine) $ "     " $ Repl(Repl(strSquadReadyThem, "%PLAYER", OtherName()), "%STATE", Theirs);
 }
 
 /// Client (the copy of squad select, the Armory behind it): is this place in the squad this player's
@@ -10325,6 +11856,80 @@ function HandleSquadSelect(array<byte> RawParams)
 /// the host's update with that squad is here and this game stands free: on the Avenger's overview or
 /// on the Geoscape, the two places the game itself opens squad select from. Anywhere else (the Armory,
 /// a room) the player gets a notice and the copy opens when they are back.
+/// Client (MirrorGuard): while the host's squad select is shared and this player's side of it is not on
+/// screen (closed by the player, or this player is in a room), a button at the top of the Avenger's HUD
+/// opens it (wished for on 06.12.2026). Looked up by name; the session keeps no reference to it.
+function UpdateJoinSquadButton()
+{
+	local XComHQPresentationLayer HQPres;
+	local UIButton Button;
+	local bool bWanted;
+
+	HQPres = XComHQPresentationLayer(class'XComCoop_Util'.static.GetPres());
+	if (HQPres == none || HQPres.m_kAvengerHUD == none || HQPres.ScreenStack == none)
+	{
+		return;
+	}
+	bWanted = !bIsHost && bSquadSelectShared && class'XComCoop_Config'.default.bJoinSquadButton && SessionState == eCoopState_InCampaign
+		&& bMirrorReady && !bLocalMission && class'XComCoop_Util'.static.IsConnected()
+		&& HQPres.ScreenStack.GetFirstInstanceOf(class'UISquadSelect') == none;
+	Button = UIButton(HQPres.m_kAvengerHUD.GetChildByName(JOIN_SQUAD_BUTTON_NAME, false));
+	if (!bWanted)
+	{
+		if (Button != none && Button.bIsVisible)
+		{
+			Button.Hide();
+		}
+		return;
+	}
+	if (Button == none)
+	{
+		if (!HQPres.m_kAvengerHUD.bIsInited)
+		{
+			return;
+		}
+		Button = HQPres.m_kAvengerHUD.Spawn(class'UIButton', HQPres.m_kAvengerHUD);
+		Button.InitButton(JOIN_SQUAD_BUTTON_NAME, Repl(strSquadSelectJoin, "%PLAYER", OtherName()), OnJoinSquadClicked);
+		Button.AnchorTopCenter();
+		Button.SetPosition(-JOIN_SQUAD_BUTTON_WIDTH / 2, JOIN_SQUAD_BUTTON_Y);
+		Button.SetWidth(JOIN_SQUAD_BUTTON_WIDTH);
+		Button.DisableNavigation();
+		return;
+	}
+	if (!Button.bIsVisible)
+	{
+		Button.SetText(Repl(strSquadSelectJoin, "%PLAYER", OtherName()));
+		Button.Show();
+	}
+}
+
+/// Client (the button at the top): to the Avenger's overview, and this player's side of squad select there.
+function OnJoinSquadClicked(UIButton Button)
+{
+	local XComHQPresentationLayer HQPres;
+
+	if (bIsHost || !bSquadSelectShared)
+	{
+		return;
+	}
+	Say("Session: joining " $ OtherName() $ "'s squad select (the button at the top)");
+	bSquadSelectDismissed = false;
+	bSquadSelectNoticeShown = false;
+	HQPres = XComHQPresentationLayer(class'XComCoop_Util'.static.GetPres());
+	if (HQPres != none && HQPres.ScreenStack != none && UIFacilityGrid(HQPres.ScreenStack.GetCurrentScreen()) == none
+		&& UIStrategyMap(HQPres.ScreenStack.GetCurrentScreen()) == none)
+	{
+		// The copy opens on the overview or the Geoscape (TryOpenSquadSelectCopy); from a room the player is
+		// taken there, as when the game's own squad select opens.
+		HQPres.ClearUIToHUD();
+	}
+	TryOpenSquadSelectCopy();
+	if (Button != none)
+	{
+		Button.Hide();
+	}
+}
+
 function TryOpenSquadSelectCopy()
 {
 	local XComHQPresentationLayer HQPres;
@@ -10387,7 +11992,11 @@ function CloseSquadSelectCopy(bool bLaunched)
 	if (Pres != none && Pres.ScreenStack != none)
 	{
 		Copy = XComCoop_UISquadSelect(Pres.ScreenStack.GetFirstInstanceOf(class'XComCoop_UISquadSelect'));
-		if (Copy != none)
+		if (Copy != none && bLaunched && class'XComCoop_Config'.default.bClientWalksToSkyranger)
+		{
+			Copy.CloseForLaunch();
+		}
+		else if (Copy != none)
 		{
 			Copy.CloseForHost();
 		}
@@ -10467,6 +12076,11 @@ function HandleSquadReady(array<byte> RawParams)
 	if (bReady)
 	{
 		ShowBanner(strSquadSelectTitle, Repl(strSquadSelectOtherReady, "%PLAYER", OtherName()), eUIState_Good);
+		if (bHostSquadReady && HostLaunchGateActive())
+		{
+			// Both are READY: the mission starts (on the next tick, not inside the network's call).
+			class'XComCoop_Timers'.static.Schedule(0.05, false, nameof(LaunchWhenBothReady), self);
+		}
 	}
 	NotifyChanged();
 }
@@ -10642,6 +12256,11 @@ function OnMapChanged()
 	}
 	if (bIsHost)
 	{
+		if (SessionState == eCoopState_HostAway && bHostInMission && !bHosting && class'XComCoop_Config'.default.bHostListensOnArrival
+			&& class'XComCoop_Util'.static.IsInStrategy() && !class'XComCoop_Timers'.static.IsScheduled(nameof(ListenWhenAvengerRuns), self))
+		{
+			class'XComCoop_Timers'.static.Schedule(class'XComCoop_Config'.default.MirrorGuardSeconds, true, nameof(ListenWhenAvengerRuns), self);
+		}
 		return;
 	}
 	if (SessionState == eCoopState_HostAway && class'XComCoop_Config'.default.bClientRejoinsByItself
@@ -11142,6 +12761,15 @@ function HandleMissionAnswer(array<byte> RawParams)
 	else
 	{
 		CancelLocalMission(Reason, false);
+		if (Reason == 'MissionInProgress' && bSquadSelectShared)
+		{
+			// The host is choosing the squad for a mission for both already: this player's side of it opens
+			// (on 06.12.2026 the client opened the mission on its own Geoscape and got only a refusal).
+			Say("Session: " $ OtherName() $ " is choosing the squad already; joining its squad select");
+			ShowBanner(strSquadSelectTitle, Repl(strSquadSelectJoining, "%PLAYER", OtherName()), eUIState_Good);
+			bSquadSelectDismissed = false;
+			bSquadSelectNoticeShown = false;
+		}
 	}
 }
 
@@ -13070,6 +14698,8 @@ function Reset()
 	ClockDay = 0;
 	ClockSecond = 0;
 	ClockScale = 0;
+	bShowingHostScan = false;
+	bScanSoundPlayed = false;
 	ClockReceivedAt = 0;
 	ShownClock.m_iYear = 0;
 	bHaveHostClock = false;
@@ -13165,6 +14795,12 @@ function Reset()
 	bMissionEnded = false;
 	ClientUnitIDs.Length = 0;
 	OwnedUnitIDs.Length = 0;
+	LentToMeIDs.Length = 0;
+	LentFromMeIDs.Length = 0;
+	HostVoices.Length = 0;
+	OwnVoiceKeys.Length = 0;
+	OwnVoicePaths.Length = 0;
+	OwnVoiceTimes.Length = 0;
 	OrdersSent = 0;
 	bOrderPending = false;
 	OrderSentAt = 0;
@@ -13183,7 +14819,11 @@ function Reset()
 	bHostNoDropIn = false;
 	bDropInShown = false;
 	bSkyrangerRide = false;
+	bSkyrangerReturn = false;
 	bSkyrangerScenePending = false;
+	bClientSummaryShown = false;
+	bLossDue = false;
+	bHostSquadReady = false;
 	bAfterActionPending = false;
 	AfterActionSquad.Length = 0;
 	ClientHasIndex = 0;
@@ -13193,6 +14833,7 @@ function Reset()
 	bMirrorSendWaiting = false;
 	bCampaignSendWaiting = false;
 	HistoryBusySince = 0;
+	bMirrorHeldForSilence = false;
 	FrameSyncCount = 0;
 	FrameSyncGot = 0;
 	bFrameSyncBroken = false;
@@ -13227,6 +14868,10 @@ function Reset()
 	bLaunchingForClient = false;
 	bEnterCampaignPending = false;
 	BorrowedUnitIDs.Length = 0;
+	LentToClientIDs.Length = 0;
+	HostVoiceKeys.Length = 0;
+	LentToHostIDs.Length = 0;
+	bHostHadOwnOnMap = false;
 	QuietPendingFrom = 0;
 	bHackChoiceWaiting = false;
 	bSquadSelectShared = false;

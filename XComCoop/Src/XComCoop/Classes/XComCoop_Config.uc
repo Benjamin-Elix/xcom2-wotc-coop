@@ -41,6 +41,8 @@ var config float            MirrorSendDelaySeconds;
 var config float            MirrorSendDelayTacticalSeconds; // phase 5: see XComCoop_Session.ScheduleMirrorSend
 var config float            MirrorAckTimeoutSeconds;
 var config float            MirrorBusyMaxSeconds;       // phase 5: see XComCoop_Session.HistoryBeingBuilt
+var config float            MirrorHoldSilenceSeconds;   // phase 5: see XComCoop_Session.OtherSideSilent
+var config bool             bHostKeepsMissionOpenOnSummary; // phase 5: see XComCoop_Session.OnMissionSummaryShown
 var config float            MirrorGuardSeconds;
 var config int              MirrorMaxResyncs;
 var config float            MirrorClockSeconds;
@@ -85,13 +87,27 @@ var config float            TogetherGoTimeoutSeconds;   // phase 5, step 4: see 
 var config bool             bLeaveMissionBeforeCampaign; // phase 5, step 5: see XComCoop_Session.LeaveMissionForCampaign
 var config bool             bSharedSquadSelect;         // phase 5, step 6: see XComCoop_Session.ShareSquadSelect
 var config bool             bHostLocksClientSquadSlots; // phase 5, step 6: see XComCoop_Session.SquadSelectTick
+var config bool             bBothReadyToLaunch;         // phase 5: see XComCoop_Session.HostLaunchGateActive
+var config bool             bJoinSquadButton;           // phase 5: see XComCoop_Session.UpdateJoinSquadButton
 var config float            SquadSelectCloseSeconds;    // phase 5, step 6: see XComCoop_UISquadSelect.CloseScreen
+var config bool             bClientWalksToSkyranger;    // phase 5: see XComCoop_UISquadSelect.CloseForLaunch
+var config float            SquadSelectLaunchCloseSeconds;
+var config bool             bFollowSkyrangerFlight;     // phase 5: see XComCoop_Session.FollowSkyrangerFlight
+var config float            SkyrangerFlightZoom;
+var config bool             bClientMissionImage;        // phase 5: see XComCoop_UIDropShipBriefing
 var config float            SquadSelectWalkupSeconds;   // phase 5, step 6: see XComCoop_UISquadSelect.EnsureShown
 var config bool             bClientGuardsMatinees;      // phase 5: see XComCoop_WatchReplayMgr.GuardActions
 var config bool             bClientFreesStuckMatinees;  // phase 5: see XComCoop_WatchReplayMgr.GuardActions
 var config float            MatineeCheckSeconds;        // phase 5: see XComCoop_WatchReplayMgr.GuardActions
+var config bool             bClientStreamsUnitFilms;    // phase 5: see XComCoop_WatchReplayMgr.FramesWaitForFilms
+var config float            UnitFilmWaitSeconds;
+var config bool             bClientGetsMissionVoices;   // phase 5: see XComCoop_Session.ForwardMissionVoices
+var config float            MissionVoiceGraceSeconds;
+var config float            MissionVoiceMaxWaitSeconds;
+var config float            MissionVoiceDedupeSeconds;
 var config bool             bQuietOtherPlayersActions;  // phase 5: see XComCoop_Session.QuietOtherPlayersActions
 var config bool             bClientOrdersWhileHostActs; // phase 5: see XComCoop_Session.FramesKeepOrders
+var config bool             bClientOrdersDuringMoves;   // phase 5: see XComCoop_WatchReplayMgr.IsShownForOrders
 var config bool             bOtherPlayersShotsDontBlock; // phase 5: see XComCoop_Templates, XComCoop_Action_Fire
 var config bool             bPlayersActSideBySide;      // phase 5: see XComCoop_Session.ShowSideBySide
 var config bool             bFrameSync;                 // phase 5, a trial: see XComCoop_Session.MirrorSend
@@ -100,6 +116,7 @@ var config bool             bOtherPlayersLootWindowCloses; // phase 5: see XComC
 var config float            OtherPlayersLootCloseSeconds; // phase 5: see XComCoop_UILootListener
 var config bool             bClientRidesSkyranger;      // phase 5: see XComCoop_Session.RideSkyranger
 var config bool             bSkyrangerBriefing;         // phase 5: see XComCoop_Session.TrySkyrangerScene
+var config bool             bSkyrangerVoice;            // phase 5: see XComCoop_Session.PlaySkyrangerVoice
 var config float            SkyrangerLeaveSeconds;      // phase 5: see XComCoop_Session.LeaveForSkyranger
 var config bool             bClientGetsDropIn;          // phase 5: see XComCoop_WatchReplayMgr, state DropIn
 var config float            DropInStreamSeconds;        // phase 5: see XComCoop_WatchReplayMgr, state DropIn
@@ -107,6 +124,10 @@ var config float            DropInMaxSeconds;           // phase 5: see XComCoop
 var config float            SkyrangerSceneDelaySeconds; // phase 5: see XComCoop_Session.TrySkyrangerScene
 var config float            SkyrangerWaitSeconds;       // phase 5: see XComCoop_Session.WatchOwnTransition
 var config bool             bClientGetsAfterAction;     // phase 5: see XComCoop_Session.TryShowAfterAction
+var config bool             bClientGetsMissionSummary;  // phase 5: see XComCoop_Session.ShowClientSummary
+var config bool             bClientRidesHome;           // phase 5: see XComCoop_Session.RideHome
+var config bool             bHostListensOnArrival;      // phase 5: see XComCoop_Session.ListenWhenAvengerRuns
+var config bool             bClientGetsLoss;            // phase 5: see XComCoop_Session.NoteLossDue
 var config int              AfterActionSearchFrames;    // phase 5: see XComCoop_Session.FindAfterActionFrame
 var config float            AfterActionWaitSeconds;     // phase 5: see XComCoop_Session.TryShowAfterAction
 var config float            AfterActionSceneSeconds;    // phase 5: see XComCoop_UIAfterAction.ShowWithoutTheFilm
@@ -119,6 +140,8 @@ var config float            MainMenuButtonCheckSeconds;
 var config float            LobbyRefreshSeconds;
 var config float            TacticalPanelRefreshSeconds; // phase 5: see XComCoop_UITacticalPanel
 var config bool             bClientGetsStoryFilms;      // see XComCoop_Session.WatchStoryFilms
+var config bool             bClientShowsHostScan;       // phase 5: see XComCoop_Session.FreezeClientTime
+var config bool             bHostScansInBackground;     // phase 5: see XComCoop_Session.StartBackgroundScan
 var config bool             bTacticalPanel;             // phase 5: see XComCoop_Session.EnsureTacticalPanel
 var config bool             bClientUsesGameKeys;        // phase 5: see XComCoop_Session.OnTacticalHudInput
 var config float            SquadSelectPanelRefreshSeconds; // phase 5, step 6: see XComCoop_UISquadSelectPanel
@@ -130,6 +153,7 @@ var config int              MaxConcurrentMissions;
 // --- Tactical co-op ---
 var config bool             bExtraSoldierToMissionStarter;
 var config bool             bTransferUnitsOnDisconnect;
+var config bool             bLendSoldiers;              // phase 5: see XComCoop_Session.UpdateLentUnits
 
 // --- Join in progress ---
 var config bool             bAllowJoinInProgress;

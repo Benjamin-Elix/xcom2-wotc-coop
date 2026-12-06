@@ -3496,7 +3496,9 @@ static function name GeoscapeReady()
 }
 
 /// UIStrategyMap.ToggleScan, as the host's own scan button, at the site the client saw. The
-/// time-sensitive mission warning came up on the client already.
+/// time-sensitive mission warning came up on the client already. While this player is inside the
+/// Avenger the scan runs here in the background (phase 5, XComCoop_Session.StartBackgroundScan), or
+/// waits for the Geoscape as before when that cannot be.
 static function name StartScan(int SiteID)
 {
 	local XComGameState_ScanningSite Site;
@@ -3504,6 +3506,15 @@ static function name StartScan(int SiteID)
 	local name Reason;
 
 	Reason = GeoscapeReady();
+	if (Reason == 'NotOnGeoscape')
+	{
+		Site = GetXComHQ().GetCurrentScanningSite();
+		if (Site == none || Site.ObjectID != SiteID || !Site.CanBeScanned())
+		{
+			return 'NotAvailable';
+		}
+		return class'XComCoop_Session'.static.Get().StartBackgroundScan(Site);
+	}
 	if (Reason != '')
 	{
 		return Reason;
@@ -3528,6 +3539,10 @@ static function name StartScan(int SiteID)
 /// could start a scan and not stop it. Nothing to do when this game is not scanning any more.
 static function name StopScan()
 {
+	if (class'XComCoop_Session'.static.Get().StopBackgroundScan("the client stopped it"))
+	{
+		return '';
+	}
 	StopScanForFlight();
 	return '';
 }
