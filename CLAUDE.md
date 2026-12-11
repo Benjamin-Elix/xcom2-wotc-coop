@@ -72,13 +72,15 @@ Steam, og publiseringen lar dem stå.
 erstatter teksten på Steam. Med en av dem sendes ingen filer. Bruk `-Text` bare når brukeren ber om det.
 
 `<Description>` i x2proj er Claudes utkast (BBCode, engelsk). Når et steg i en fase publiseres, oppdater utkastet og
-gi brukeren de nye linjene, så limer brukeren dem inn på Steam:
+gi brukeren hele teksten i én kodeblokk, aldri bare de endrede linjene (brukeren 06.12.2026), så limer brukeren den
+inn på Steam:
 - Nye funksjoner går i «Run the war together» eller «Fight together», og den nyeste merkes `NEW:`.
 - Oppdater «Next up», «Later» og «How to play».
 - Hold den enkel for spillerne: ingen faser, protokoll eller interne navn.
 - Bruk fet skrift og **ingen emojier** (brukeren 04.12.2026).
 - Ikke bruk `"`, `\` eller `&` i teksten.
 
-Ikke publiser med ModBuddy. Den skriver over tittelen («XComCoop») og teksten hver gang, og det kan ikke slås av.
+Ikke publiser med ModBuddy. Den skriver over tittelen og teksten hver gang, og det kan ikke slås av.
 Den leser også hver linje med `[...]` som en ny seksjon, så BBCode blir borte. Bygget skriver derfor teksten som ren
-tekst på én linje i `.XComMod`, i tilfelle ModBuddy brukes likevel.
+tekst på én linje i `.XComMod`, i tilfelle ModBuddy brukes likevel. Tittelen i `.XComMod` er `<Title>` fra x2proj
+uten hakeparenteser (brukeren valgte navnet 08.12.2026: «[WOTC] Full Campaign Co-op – Shared Avenger (Online)»).

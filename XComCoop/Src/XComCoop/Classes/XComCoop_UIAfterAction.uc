@@ -12,10 +12,11 @@
 //           (PastFrame, found by XComCoop_Session.FindAfterActionFrame): an older version of
 //           the same state object, read only.
 //
-//           Nothing here changes the campaign: no game state is made. Continue only closes
-//           the screen and puts the Avenger back. The loot screen that follows on the host is
-//           left out (it adds the loot), and so are the voice lines of the walk up (they are
-//           set off by game states).
+//           Nothing here changes the campaign: no game state is made. Continue closes the
+//           screen and opens a copy of the loot screen that follows on the host, which only
+//           lists the loot (XComCoop_UILootRecovered; the game's own adds it); without loot it
+//           puts the Avenger back itself (EndPostMission). The voice lines of the walk up are
+//           left out (they are set off by game states).
 //
 //           Read from the game's code (UIAfterAction, Highlander's copy); not yet seen running
 //           with two players (built 05.12.2026).
@@ -107,21 +108,32 @@ simulated function OnPromote(StateObjectReference UnitRef)
 }
 
 /// The game's Continue takes the dead and the wounded out of the squad, tells the rules that the
-/// report is over and opens the loot screen. The host has done all of that; here the screen only
-/// closes, and the Avenger comes back the way the game does it at the end of its post mission
-/// sequence (XComHQPresentationLayer.ExitPostMissionSequence), without its game state.
+/// report is over and opens the loot screen. The host has done all of that; here the screen closes
+/// and the copy of the loot screen comes (XComCoop_Session.ShowClientLoot); without loot the Avenger
+/// comes back at once.
 simulated function OnContinue()
+{
+	`XCOMGRI.DoRemoteEvent('CIN_ExitRooftopLineup');
+	`GAME.GetGeoscape().m_kBase.SetAvengerCapVisibility(false);
+
+	CloseScreen();
+
+	if (!class'XComCoop_Session'.static.Get().ShowClientLoot(PastFrame))
+	{
+		EndPostMission();
+	}
+}
+
+/// Client, after the report (and the loot screen, XComCoop_UILootRecovered): the Avenger comes back the
+/// way the game does it at the end of its post mission sequence (XComHQPresentationLayer.
+/// ExitPostMissionSequence), without its game state.
+static function EndPostMission()
 {
 	local XComHQPresentationLayer HQPres;
 	local XGBase AvengerBase;
 
 	HQPres = `HQPRES;
 	AvengerBase = `GAME.GetGeoscape().m_kBase;
-
-	`XCOMGRI.DoRemoteEvent('CIN_ExitRooftopLineup');
-	AvengerBase.SetAvengerCapVisibility(false);
-
-	CloseScreen();
 
 	`XCOMGRI.DoRemoteEvent('PostMissionDone');
 	AvengerBase.SetPostMissionSequenceVisibility(false);

@@ -9,7 +9,7 @@
     <RootNamespace>XComCoop</RootNamespace>
     <ProjectGuid>{2156D070-D4A3-4613-84A1-15630A7A1C6B}</ProjectGuid>
     <SteamPublishID>3842636042</SteamPublishID>
-    <Title>XCOM 2 WotC Co-op [ALPHA - Phase 2 of 7: shared campaign]</Title>
+    <Title>[WOTC] Full Campaign Co-op – Shared Avenger (Online)</Title>
     <Description>[h1]XCOM 2: War of the Chosen – Co-op Campaign[/h1]
 [b]Play a whole War of the Chosen campaign with a friend.[/b] Run the Avenger together, plan the war together and fight the Chosen side by side. Each player has their own game, camera and controls, so no screen sharing is needed.
 
@@ -24,7 +24,7 @@ One of you hosts the campaign and the other joins. From then on you both see the
 [*][b]Share the Avenger[/b] – you both see the same campaign, live.
 [*][b]Research and build[/b] – start research, build and staff rooms, and make items in Engineering and the Proving Ground.
 [*][b]Manage soldiers[/b] – equip, promote, customize, recruit, train and bond. Soldiers are shared, so both of you can use all of them.
-[*][b]Scan and fly[/b] – both of you can scan, fly the Avenger, make contact and build outposts.
+[*][b]Scan and fly[/b] – both of you can scan, fly the Avenger, make contact and build outposts, even while the host is busy inside the Avenger.
 [*][b]Resistance[/b] – covert actions, the Black Market and Resistance Orders.
 [*][b]Story scenes[/b] – the story cutscenes play for both of you.
 [*][b]Keep busy[/b] – while your friend is on a mission, keep working on the Avenger. Your changes go through when they are back.
@@ -33,14 +33,18 @@ One of you hosts the campaign and the other joins. From then on you both see the
 
 [h2]Fight together[/h2]
 [list]
-[*][b]NEW: The whole trip together[/b] – your friend rides the Skyranger to the mission with the squad, and gets the After Action Report when you are back on the Avenger. Still in testing!
+[*][b]NEW: Drop from the Skyranger together[/b] – the host's game waits until your friend has the mission loaded. Then you both rope down at the same time, and the mission's intro plays for both of you. Still in testing!
+[*][b]Choose the squad together[/b] – whoever picks the mission, squad select opens for both of you. Your name stands over your own places, both press [b]READY[/b], and a short countdown starts the mission. Missions with two squads are chosen one squad at a time.
 [*][b]Missions together[/b] – pick [b]CO-OP: TOGETHER[/b] on the squad screen, and you both go. Each of you commands the soldiers you chose.
-[*][b]Choose the squad together[/b] – squad select opens for both of you. The host fills and equips the left side, the friend the right side.
+[*][b]The whole trip together[/b] – both of you see the squad walk to the Skyranger, follow the flight on the Geoscape, ride along to the mission, and get the mission summary, the ride home and the After Action Report.
+[*][b]Cutscenes and voices[/b] – the Chosen reveals and the voice lines play for both of you.
+[*][b]Nobody sits idle[/b] – if none of your soldiers are in the fight yet, your friend lends you some until yours are back.
 [*][b]Your own camera[/b] – the camera follows your own soldiers, and your friend's moves don't pull it away. Enemy moves are shown to you both.
 [*][b]Shared turns[/b] – the turn ends when you are both done.
 [*][b]Or go alone[/b] – pick [b]CO-OP: ALONE[/b], and the other player keeps working on the Avenger. When the host plays alone, the friend can watch the mission live.
-[*][b]The big fights[/b] – Avenger defense and the final mission are always played together, and the host starts them.
+[*][b]The big fights[/b] – Avenger defense and the final mission are always played together, and the host starts them. You still each choose your own soldiers.
 [*][b]Dropped out?[/b] If the friend loses the connection, the host takes over their soldiers, so the mission goes on.
+[*][b]Nothing gets stuck[/b] – if part of an update goes missing on the way, the friend's game asks for it again instead of standing still. Still in testing!
 [/list]
 
 [h2]Next up[/h2]
@@ -67,7 +71,7 @@ One of you hosts the campaign and the other joins. From then on you both see the
 [list]
 [*]Load your campaign. On the Avenger, press [b]Esc[/b] and choose [b]CO-OP[/b].
 [*]Press [b]USE IP[/b] and give your friend your IP address.
-[*]When your friend is connected, press [b]START CO-OP[/b].
+[*]When your friend is connected, press [b]START CO-OP[/b]. The CO-OP screen shows how far your campaign has come on its way to your friend.
 [/list]
 [b]Friend[/b]
 [list]
@@ -76,9 +80,9 @@ One of you hosts the campaign and the other joins. From then on you both see the
 [/list]
 [b]A mission together[/b]
 [list]
-[*]The host picks a mission. On the squad screen, [b]CO-OP: TOGETHER[/b] is on by default.
-[*]Squad select opens for the friend too. The friend sets up the right side and presses [b]READY[/b]. Then the host launches the mission.
-[*]The friend's game follows by itself. You ride the Skyranger together while the host's game loads the mission.
+[*]Either of you picks a mission. Squad select opens for both of you, with [b]CO-OP: TOGETHER[/b] on by default. If the host is busy, the host gets a button at the top.
+[*]Each of you fills and equips the places with your own name over them, and presses [b]READY[/b]. For the host, [b]LAUNCH[/b] counts as READY. When you are both ready, a short countdown starts the mission.
+[*]The friend's game follows by itself. You ride the Skyranger together while the host's game loads the mission. Then the host's game waits for the friend's, and you drop from the Skyranger together. If it takes too long, the host can press [b]START WITHOUT[/b].
 [*]In the mission, [b]Tab[/b] switches between your own soldiers. Press [b]End Turn[/b] or [b]Backspace[/b] when you are done.
 [*]After the mission, the friend's game goes back to the Avenger by itself when the host is there.
 [*]Friend left on the Avenger while the host is on the mission? Press [b]Esc[/b], choose [b]CO-OP[/b] and press [b]WATCH MISSION[/b].
@@ -107,7 +111,7 @@ One of you hosts the campaign and the other joins. From then on you both see the
 [/list]
 
 [h2]Bugs and feedback[/h2]
-Found a bug or have an idea? [b]Leave a comment below![/b] Say what happened and who was the host. The [b]Launch.log[/b] file from both players helps a lot. You find it in Documents › My Games › XCOM2 War of the Chosen › XComGame › Logs.</Description>
+Found a bug or have an idea? [b]Leave a comment below![/b] Say what happened and who was the host. The [b]Launch.log[/b] file from both players helps a lot. You find it in Documents › My Games › XCOM2 War of the Chosen › XComGame › Logs. Upload the file itself, not text copied from a preview, so nothing gets cut off.</Description>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)' == 'Debug' ">
     <OutputPath>bin\Debug\</OutputPath>
@@ -133,6 +137,8 @@ Found a bug or have an idea? [b]Leave a comment below![/b] Say what happened and
     <Content Include="Src\XComCoop\Classes\XComCoop_CompatInfo.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_Config.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_Action_Fire.uc" />
+    <Content Include="Src\XComCoop\Classes\XComCoop_Action_HoldForPlayer.uc" />
+    <Content Include="Src\XComCoop\Classes\XComCoop_DropHold.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_DropInContext.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_Interaction.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_MergeTest.uc" />
@@ -159,6 +165,7 @@ Found a bug or have an idea? [b]Leave a comment below![/b] Say what happened and
     <Content Include="Src\XComCoop\Classes\XComCoop_UIHackingScreen.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_UILobby.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_UILootListener.uc" />
+    <Content Include="Src\XComCoop\Classes\XComCoop_UILootRecovered.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_UIMissionResult.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_UIMissionSummary.uc" />
     <Content Include="Src\XComCoop\Classes\XComCoop_UIDropShipBriefingEnd.uc" />

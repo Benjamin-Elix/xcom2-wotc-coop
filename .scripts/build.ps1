@@ -123,12 +123,15 @@ $builder.InvokeBuild()
 # characters like "–", and the description can span several lines.
 # So the file is written again here, in case it is still published with ModBuddy or shown in a
 # launcher: the description from the x2proj (read as XML, so as UTF-8) on one line, without BBCode
-# tags (list items get a bullet), in UTF-8 without a byte order mark. The title stays as
-# X2ModBuildCommon wrote it.
+# tags (list items get a bullet), in UTF-8 without a byte order mark. The title is the x2proj's
+# <Title> (the mod's name on the Workshop, chosen by the user on 08.12.2026) without square brackets:
+# ModBuddy takes a line with "[WOTC]" in it for a section too (its pattern is ^.*(\[[^\]]*\])), and
+# the title would be lost. Without a <Title>, it stays as X2ModBuildCommon wrote it (the <Name>).
 $x2proj = New-Object System.Xml.XmlDocument
 $x2proj.Load((Join-Path $srcDirectory "XComCoop\XComCoop.x2proj"))
 $msbuild = New-Object System.Xml.XmlNamespaceManager($x2proj.NameTable)
 $msbuild.AddNamespace("m", "http://schemas.microsoft.com/developer/msbuild/2003")
+$titleNode = $x2proj.SelectSingleNode("/m:Project/m:PropertyGroup/m:Title", $msbuild)
 $descriptionNode = $x2proj.SelectSingleNode("/m:Project/m:PropertyGroup/m:Description", $msbuild)
 $plainDescription = ""
 if ($descriptionNode) {
@@ -145,6 +148,9 @@ foreach ($modFile in @($builder.xcomModPath, (Join-Path $gamePath "XComGame\Mods
     $old = [System.IO.File]::ReadAllLines($modFile, [System.Text.Encoding]::Default)
     $publishedLine = $old | Where-Object { $_ -like "publishedFileId=*" } | Select-Object -First 1
     $titleLine = ($old | Where-Object { $_ -like "Title=*" } | Select-Object -First 1) -replace '[\[\]]', ''
+    if ($titleNode -and $titleNode.InnerText.Trim() -ne "") {
+        $titleLine = "Title=" + (($titleNode.InnerText -replace '[\[\]]', '') -replace '\s+', ' ').Trim()
+    }
     $lines = @("[mod]", $publishedLine, $titleLine, "Description=$plainDescription", "RequiresXPACK=true")
     [System.IO.File]::WriteAllLines($modFile, $lines, $utf8NoBom)
 }

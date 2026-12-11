@@ -297,9 +297,9 @@ simulated function string StateText(XComCoop_Session Session)
 		}
 		return Ready $ Repl(class'XComCoop_Util'.static.IsInStrategy() ? strReadyHostStart : strReadyHostInMenu, "%PLAYER", Session.OtherName());
 	case eCoopState_SendingCampaign:
-		return Repl(strStateSendingCampaign, "%PLAYER", Session.OtherName());
+		return Repl(strStateSendingCampaign, "%PLAYER", Session.OtherName()) $ ProgressLine(Session);
 	case eCoopState_LoadingCampaign:
-		return strStateLoadingCampaign;
+		return strStateLoadingCampaign $ ProgressLine(Session);
 	case eCoopState_InCampaign:
 		return class'UIUtilities_Text'.static.GetColoredText(
 			Repl(Session.bIsHost ? strStateInCampaignHost : strStateInCampaignClient, "%PLAYER", Session.OtherName()), eUIState_Good)
@@ -320,6 +320,16 @@ simulated function string StateText(XComCoop_Session Session)
 		return Repl(Session.bIsHost ? strStateClientAwayHost : strStateClientAwayClient, "%PLAYER", Session.OtherName());
 	}
 	return "";
+}
+
+/// While the whole campaign or mission is on its way: how far it has come, on a line of its own
+/// (Session.CampaignProgressText; a big campaign can take minutes on a slow line).
+simulated function string ProgressLine(XComCoop_Session Session)
+{
+	local string Progress;
+
+	Progress = Session.CampaignProgressText();
+	return (Progress == "") ? "" : ("<br>" $ Progress);
 }
 
 /// What each side can do while the campaign is shared: phase 2 (the client watches) or

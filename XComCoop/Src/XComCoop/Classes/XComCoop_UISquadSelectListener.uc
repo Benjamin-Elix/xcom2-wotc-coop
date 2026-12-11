@@ -63,7 +63,18 @@ event OnInit(UIScreen Screen)
 	{
 		return;
 	}
-	if (Session.SessionState == eCoopState_InCampaign && (Session.bMissionAsked || Session.bLocalMission || Session.TryAskForMission()))
+	if (Session.SessionState == eCoopState_InCampaign && !Session.bSharedSquadAsked && !Session.bMissionAsked && !Session.bLocalMission)
+	{
+		Session.TryAskForMission();
+	}
+	if (Session.SessionState == eCoopState_InCampaign && Session.bSharedSquadAsked)
+	{
+		// Phase 5 (06.12.2026): the player chose this mission, and its squad is chosen on the host's squad
+		// select, for both (Session.AskSharedSquadSelect); this one gives way.
+		Screen.CloseScreen();
+		return;
+	}
+	if (Session.SessionState == eCoopState_InCampaign && (Session.bMissionAsked || Session.bLocalMission))
 	{
 		// Phase 4: the client leads (or has asked to lead) this mission. Phase 5, step 4: alone, or
 		// together in the host's game, chosen here.

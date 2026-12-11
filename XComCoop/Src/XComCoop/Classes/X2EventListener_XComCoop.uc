@@ -48,12 +48,25 @@ static function CHEventListenerTemplate CreateTacticalListener()
 	// Also after a tactical save was loaded, where OnTacticalBeginPlay does not come.
 	Template.AddCHEvent('PlayerTurnBegun', OnMissionUnderWay, ELD_OnStateSubmitted);
 	Template.AddCHEvent('TacticalGameEnd', OnMissionEnded, ELD_Immediate);
+	// Highlander issue #457: a new mission's start state has its units, and its first frame is shown next.
+	Template.AddCHEvent('PostAliensSpawned', OnStartStateUnitsSpawned, ELD_Immediate);
 	return Template;
 }
 
 static function EventListenerReturn OnMissionUnderWay(Object EventData, Object EventSource, XComGameState GameState, Name EventID, Object CallbackData)
 {
 	class'XComCoop_Session'.static.Get().StartMissionServer();
+	if (EventID == 'OnTacticalBeginPlay')
+	{
+		// A new mission (not a loaded one): its drop from the Skyranger may wait for the other player.
+		class'XComCoop_Session'.static.Get().BeginDropHold();
+	}
+	return ELR_NoInterrupt;
+}
+
+static function EventListenerReturn OnStartStateUnitsSpawned(Object EventData, Object EventSource, XComGameState GameState, Name EventID, Object CallbackData)
+{
+	class'XComCoop_Session'.static.Get().OnStartStateUnitsSpawned();
 	return ELR_NoInterrupt;
 }
 

@@ -83,6 +83,7 @@ var bool bDropInActive;
 var float DropInSeconds;
 var bool bDropInBuilt;
 var float DropInBuiltAt;
+var float DropGoWaitFrom;           // DropInSeconds when the film was in and the drop began to wait for the host's word; -1 = not waiting
 // The films of the kinds of units that came with the host's frames (StreamUnitFilms): the kinds looked
 // at, the film maps asked for, those not loaded yet, how far the frames have been looked through, and
 // how long the frames have waited for the films.
@@ -152,6 +153,7 @@ simulated function StartWatching()
 	// Watching (TickDropIn): in a state of its own (build 161111Z) it never ran, for a reason not found;
 	// the log of 06.12.2026 has the film's map streamed in and nothing after.
 	bDropInActive = false;
+	DropGoWaitFrom = -1;
 	if (class'XComCoop_Session'.static.Get().ClientWantsDropIn() && StreamDropInMaps())
 	{
 		bDropInActive = true;
@@ -161,6 +163,11 @@ simulated function StartWatching()
 		// As for any film: the game selects no soldier meanwhile (GuardActions).
 		bActionGuard = true;
 		SetTutorialFlag();
+	}
+	else
+	{
+		// A host whose mission waits for this game's drop need not wait for one that will not come.
+		class'XComCoop_Session'.static.Get().SendDropReady("no drop from the Skyranger here");
 	}
 	GotoState('Watching');
 }
@@ -272,6 +279,8 @@ simulated function EndDropIn(string Why)
 
 	`log("XComCoop_WatchReplayMgr: the drop from the Skyranger: " $ Why $ " after "
 		$ class'XComCoop_Util'.static.FormatSeconds(DropInSeconds) $ " s",, 'XComCoop');
+	// Left out before it began: the host's mission need not wait for it.
+	class'XComCoop_Session'.static.Get().SendDropReady("the drop was left out here");
 	TacticalController = XComTacticalController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController());
 	if (TacticalController != none)
 	{
@@ -308,6 +317,23 @@ simulated function TickDropIn(float DeltaTime)
 				EndDropIn("its map was not streamed in; left out");
 			}
 			return;
+		}
+		// The host's mission may wait for this game before its own drop (Session, "the drop from the
+		// Skyranger for both"): this game is ready, and drops at the host's word, so both drop together.
+		class'XComCoop_Session'.static.Get().SendDropReady("the film is in");
+		if (class'XComCoop_Session'.static.Get().DropWaitsForHost())
+		{
+			if (DropGoWaitFrom < 0)
+			{
+				DropGoWaitFrom = DropInSeconds;
+				`log("XComCoop_WatchReplayMgr: the drop from the Skyranger waits for the host's word",, 'XComCoop');
+			}
+			if (DropInSeconds - DropGoWaitFrom < class'XComCoop_Config'.default.DropInGoWaitSeconds)
+			{
+				return;
+			}
+			`log("XComCoop_WatchReplayMgr: no word from the host after "
+				$ class'XComCoop_Util'.static.FormatSeconds(DropInSeconds - DropGoWaitFrom) $ " s; dropping now",, 'XComCoop');
 		}
 		if (!BuildDropIn())
 		{
@@ -828,7 +854,7 @@ state WaitForPlayerInput
 	event Tick(float DeltaTime)
 	{
 		local XComCoop_Session Session;
-		local int Last;
+		local int Last, From;
 
 		Session = class'XComCoop_Session'.static.Get();
 		// The order just given (its result is this player's to watch), or anything else that ends the
@@ -857,8 +883,10 @@ state WaitForPlayerInput
 			{
 				return;
 			}
+			From = CurrentHistoryFrame;
 			StepHostFrames();
-			if (bFilmWaits || !Session.OnFramesInOrderMode())
+			// A frame of the mission's script goes in with the orders on; what it shows is known now.
+			if (bFilmWaits || Session.ScriptShowsSomething(From) || !Session.OnFramesInOrderMode())
 			{
 				GotoState('Watching');
 			}

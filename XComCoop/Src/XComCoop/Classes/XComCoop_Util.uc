@@ -340,6 +340,19 @@ static function string FormatSeconds(float Seconds)
 	return (Tenths / 10) $ "." $ (Tenths % 10);
 }
 
+/// "312 KB" for 319381 bytes, "1.2 MB" for 1234567.
+static function string FormatBytes(int Bytes)
+{
+	local int Tenths;
+
+	if (Bytes < 1024 * 1024)
+	{
+		return ((Bytes + 512) / 1024) $ " KB";
+	}
+	Tenths = int(float(Bytes) / 104857.6 + 0.5);
+	return (Tenths / 10) $ "." $ (Tenths % 10) $ " MB";
+}
+
 // --- Fingerprint of a history ----------------------------------------------------------------
 
 /// A short summary of a history that both PCs can compare. Fields are separated by '|'.

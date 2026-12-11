@@ -48,6 +48,8 @@
 //            "Soldier Promotion", a new rank  RankUp         (soldier, the new rank, the class: a rookie's is picked then)
 //            "Soldier Promotion",
 //            "Resistance Hero Promotion"      PromoteSoldier (soldier, rank, branch, paid with AP or not)
+//            "Trigger Opened Hero Promotion Screen"  SeenHeroPromotion (nothing: the campaign's mark that the
+//                                             hero promotion screen has been seen, and Central's line for it)
 //            "Order Recruit"                  RecruitSoldier (recruit)
 //            the order FireStaff              DismissSoldier (soldier)
 //          The Geoscape (phase 3, step 5):
@@ -148,6 +150,7 @@ var localized string strReasonInFlight;
 var localized string strReasonWaitsForGeoscape;
 var localized string strReasonHostFlewFirst;
 var localized string strReasonMissionHostOnly;
+var localized string strReasonNotInRegion;
 var localized string strReasonMissionInProgress;
 var localized string strReasonBothPlayersMission;
 var localized string strReasonSquadChanged;
@@ -279,6 +282,9 @@ static function bool Recognize(XComGameState GameState, int BaseIndex, out CoopR
 	case "Soldier Promotion":
 	case "Resistance Hero Promotion":
 		RecognizePromotion(GameState, Context.ChangeInfo == "Resistance Hero Promotion", Request);
+		break;
+	case "Trigger Opened Hero Promotion Screen":
+		Request.Kind = 'SeenHeroPromotion';
 		break;
 	case "Order Recruit":
 		RecognizeRecruit(GameState, Request);
@@ -1628,6 +1634,8 @@ static function name Execute(const out CoopRequest Request, out string Label)
 		return PromoteSoldier(Request);
 	case 'RankUp':
 		return RankUp(Request);
+	case 'SeenHeroPromotion':
+		return SeenHeroPromotion();
 	case 'RecruitSoldier':
 		return RecruitSoldier(Request.UnitID);
 	case 'DismissSoldier':
@@ -1707,6 +1715,14 @@ static function name SetSquadSlot(const out CoopRequest Request)
 				return 'AlreadyInSquad';
 			}
 		}
+		// A mission with several squads: one chosen already (UISquadSelect.OnNextSquad keeps them there).
+		for (i = 0; i < XComHQ.AllSquads.Length; i++)
+		{
+			if (XComHQ.AllSquads[i].SquadMembers.Find('ObjectID', Request.UnitID) != INDEX_NONE)
+			{
+				return 'AlreadyInSquad';
+			}
+		}
 		// What the game's own list of soldiers checks (UIPersonnel_SquadSelect.UpdateList).
 		MissionData = XComHQ.GetGeneratedMissionData(XComHQ.MissionRef.ObjectID);
 		Mission = XComGameState_MissionSite(`XCOMHISTORY.GetGameStateForObjectID(XComHQ.MissionRef.ObjectID));
@@ -1719,6 +1735,7 @@ static function name SetSquadSlot(const out CoopRequest Request)
 	}
 	if (SquadSelect.UpdateState == none)
 	{
+		class'XComCoop_Session'.static.KeepSquadSelectHQ(SquadSelect);
 		SquadSelect.CreatePendingStates();
 	}
 	if (SquadSelect.XComHQ.Squad.Length <= Slot)
@@ -1727,6 +1744,29 @@ static function name SetSquadSlot(const out CoopRequest Request)
 	}
 	SquadSelect.XComHQ.Squad[Slot] = UnitRef;
 	SquadSelect.StoreGameStateChanges();
+	return '';
+}
+
+/// UIArmory_PromotionHero.PopulateData: the first time a hero's promotion screen opens, the campaign
+/// marks it as seen and Central says a line about it (the objective's narrative for OnHeroPromotionScreen).
+/// The client's game makes that change every time its screen is drawn again until the host's campaign
+/// has the mark; on 06.12.2026 that made the host send the whole campaign after each promotion from squad
+/// select.
+static function name SeenHeroPromotion()
+{
+	local XComGameState_HeadquartersXCom XComHQ;
+	local XComGameState NewGameState;
+
+	XComHQ = GetXComHQ();
+	if (XComHQ == none || XComHQ.bHasSeenHeroPromotionScreen)
+	{
+		return '';
+	}
+	NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Trigger Opened Hero Promotion Screen");
+	XComHQ = XComGameState_HeadquartersXCom(NewGameState.ModifyStateObject(class'XComGameState_HeadquartersXCom', XComHQ.ObjectID));
+	XComHQ.bHasSeenHeroPromotionScreen = true;
+	`XEVENTMGR.TriggerEvent('OnHeroPromotionScreen', , , NewGameState);
+	`XCOMGAME.GameRuleset.SubmitGameState(NewGameState);
 	return '';
 }
 
@@ -2580,8 +2620,69 @@ static function name LaunchCovertAction(int ActionID)
 	{
 		return 'NotAvailable';
 	}
+	if (HostConfirmsCovertAction())
+	{
+		// The host's own launch would start it a second time when its player says yes.
+		return 'HostBusy';
+	}
 	Action.StartAction();
+	CloseHostCovertActions();
 	return '';
+}
+
+/// Host: its player has the game's question "launch this covert action?" open (UIAlert,
+/// eAlert_ConfirmCovertAction).
+static function bool HostConfirmsCovertAction()
+{
+	local XComHQPresentationLayer HQPres;
+	local UIScreen Screen;
+
+	HQPres = `HQPRES;
+	if (HQPres == none || HQPres.ScreenStack == none)
+	{
+		return false;
+	}
+	foreach HQPres.ScreenStack.Screens(Screen)
+	{
+		if (UIAlert(Screen) != none && UIAlert(Screen).eAlertName == 'eAlert_ConfirmCovertAction')
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+/// Host: the client launched a covert action. The host's covert actions screen closes, as the game's own
+/// launch closes it (XComHQPresentationLayer.ConfirmCovertActionCB): on 06.12.2026 the host's player was
+/// left on the screen after the client had started the action.
+static function CloseHostCovertActions()
+{
+	local XComHQPresentationLayer HQPres;
+	local UICovertActions Screen;
+	local UIFacility_CovertActions FacilityScreen;
+
+	HQPres = `HQPRES;
+	if (HQPres == none || HQPres.ScreenStack == none)
+	{
+		return;
+	}
+	Screen = UICovertActions(HQPres.ScreenStack.GetFirstInstanceOf(class'UICovertActions'));
+	if (Screen == none)
+	{
+		return;
+	}
+	`log("XComCoop: the client launched the covert action; our covert actions screen closes",, 'XComCoop');
+	Screen.CloseScreen();
+	FacilityScreen = UIFacility_CovertActions(HQPres.ScreenStack.GetLastInstanceOf(class'UIFacility_CovertActions'));
+	if (FacilityScreen != none)
+	{
+		FacilityScreen.bInstantInterp = true;
+		FacilityScreen.HQCamLookAtThisRoom();
+	}
+	else if (HQPres.ScreenStack.IsInStack(class'UIStrategyMap'))
+	{
+		HQPres.CAMRestoreSavedLocation(0.0);
+	}
 }
 
 /// UISoldierBondConfirmScreen.ConfirmClicked. A first bond is set at once (no slot); a higher
@@ -3553,6 +3654,7 @@ static function name FlyTo(int EntityID)
 {
 	local XComGameState_GeoscapeEntity Entity;
 	local XComGameState_HeadquartersXCom XComHQ;
+	local XComCoop_Session Session;
 	local name Reason;
 
 	Entity = XComGameState_GeoscapeEntity(`XCOMHISTORY.GetGameStateForObjectID(EntityID));
@@ -3571,6 +3673,23 @@ static function name FlyTo(int EntityID)
 		return '';
 	}
 	Reason = GeoscapeReady();
+	if (Reason == 'NotOnGeoscape')
+	{
+		// Phase 5: while this player is inside the Avenger, it flies in the background
+		// (XComCoop_Session.FlyInBackground), with the camera kept inside the Avenger.
+		Session = class'XComCoop_Session'.static.Get();
+		Reason = Session.BackgroundFlightBlocked();
+		if (Reason != '')
+		{
+			return Reason;
+		}
+		Session.StopBackgroundScan("the Avenger flies");
+		Session.KeepHostCamera();
+		Entity.ConfirmSelection();
+		Session.PutBackHostCamera();
+		Session.FlyInBackground(PlaceName(EntityID));
+		return '';
+	}
 	if (Reason != '')
 	{
 		return Reason;
@@ -3601,7 +3720,9 @@ static function name ChangeRegion(name Kind, int RegionID)
 	local XComGameState_WorldRegion Region;
 	local XComGameState_HeadquartersXCom XComHQ;
 	local X2StrategyGameRulesetDataStructures.DynamicPropertySet AlertData;
+	local XComCoop_Session Session;
 	local name Reason;
+	local bool bBackground;
 
 	Region = XComGameState_WorldRegion(`XCOMHISTORY.GetGameStateForObjectID(RegionID));
 	if (Region == none)
@@ -3634,11 +3755,30 @@ static function name ChangeRegion(name Kind, int RegionID)
 	if (XComHQ.CurrentLocation.ObjectID != RegionID && !(Kind == 'MakeContact' && XComHQ.bInstantContacts))
 	{
 		Reason = GeoscapeReady();
-		if (Reason != '')
+		if (Reason == 'NotOnGeoscape')
+		{
+			// Phase 5: flown in the background while this player is inside the Avenger (as FlyTo).
+			Session = class'XComCoop_Session'.static.Get();
+			Reason = Session.BackgroundFlightBlocked();
+			if (Reason != '')
+			{
+				return Reason;
+			}
+			Session.StopBackgroundScan("the Avenger flies");
+			bBackground = true;
+		}
+		else if (Reason != '')
 		{
 			return Reason;
 		}
-		StopScanForFlight();
+		else
+		{
+			StopScanForFlight();
+		}
+	}
+	if (bBackground)
+	{
+		Session.KeepHostCamera();
 	}
 	if (Kind == 'MakeContact')
 	{
@@ -3647,6 +3787,11 @@ static function name ChangeRegion(name Kind, int RegionID)
 	else
 	{
 		Region.BuildOutpostCallback('eUIAction_Accept', AlertData);
+	}
+	if (bBackground)
+	{
+		Session.PutBackHostCamera();
+		Session.FlyInBackground(PlaceName(RegionID));
 	}
 	return '';
 }
@@ -4167,6 +4312,8 @@ static function string DoneText(name Kind, string Label)
 	case 'UnitCustomize':   Text = default.strDoneUnitCustomize; break;
 	case 'PromoteSoldier':  Text = default.strDonePromoteSoldier; break;
 	case 'RankUp':          Text = default.strDoneRankUp; break;
+	// Only a mark in the campaign: no banner.
+	case 'SeenHeroPromotion':   return "";
 	case 'RecruitSoldier':  Text = default.strDoneRecruitSoldier; break;
 	case 'DismissSoldier':  Text = default.strDoneDismissSoldier; break;
 	case 'Scan':            Text = default.strDoneScan; break;
@@ -4205,6 +4352,7 @@ static function string ReasonText(name Reason)
 	case 'WaitsForGeoscape':    return default.strReasonWaitsForGeoscape;
 	case 'HostFlewFirst':   return default.strReasonHostFlewFirst;
 	case 'MissionHostOnly': return default.strReasonMissionHostOnly;
+	case 'NotInRegion': return default.strReasonNotInRegion;
 	case 'MissionInProgress':   return default.strReasonMissionInProgress;
 	case 'BothPlayersMission':  return default.strReasonBothPlayersMission;
 	case 'SquadChanged':    return default.strReasonSquadChanged;

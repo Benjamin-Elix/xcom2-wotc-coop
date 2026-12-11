@@ -52,6 +52,20 @@ static event OnExitPostMissionSequence()
 	class'XComCoop_Session'.static.Get().OnBackFromMission();
 }
 
+/// Highlander (issue #395): which intro a mission's start shows. Phase 5, host: in a mission started together,
+/// while the mission's first frame is built, its drop from the Skyranger is left out; this mod shows it when
+/// the other player's game has the mission too (XComCoop_Session, "the drop from the Skyranger for both").
+/// The rest of the intro's definition is left as it is, and other mods' answers count at all other times.
+static function bool UseAlternateMissionIntroDefinition(MissionDefinition ActiveMission, int OverrideType, string OverrideTag, out MissionIntroDefinition MissionIntro)
+{
+	if (MissionIntro.MatineePackage == "" || !class'XComCoop_Session'.static.Get().SkipsOwnDropIn())
+	{
+		return false;
+	}
+	MissionIntro.MatineePackage = "";
+	return true;
+}
+
 /// Called for every popup the game shows (XComPresentationLayerBase.DisplayDynamicPopupImmediate).
 /// We only watch; returning false leaves the handling to the game.
 static function bool DisplayQueuedDynamicPopup(X2StrategyGameRulesetDataStructures.DynamicPropertySet PropertySet)
@@ -133,6 +147,13 @@ exec function CoopForceEndTurn()
 exec function CoopFrameSync(optional int On = 1)
 {
 	class'XComCoop_Session'.static.Get().SetFrameSync(On != 0);
+}
+
+/// Phase 5, host: the mission waits for the other player before the drop from the Skyranger; this goes on
+/// without it. The same as the button on the waiting dialog.
+exec function CoopDropNow()
+{
+	class'XComCoop_Session'.static.Get().StopDropHold();
 }
 
 /// Phase 5, step 4: on squad select: the mission is for both players, or for this one alone. The
