@@ -44,7 +44,7 @@ One of you hosts the campaign and the other joins. From then on you both see the
 [*][b]Or go alone[/b] – pick [b]CO-OP: ALONE[/b], and the other player keeps working on the Avenger. When the host plays alone, the friend can watch the mission live.
 [*][b]The big fights[/b] – Avenger defense and the final mission are always played together, and the host starts them. You still each choose your own soldiers.
 [*][b]Dropped out?[/b] If the friend loses the connection, the host takes over their soldiers, so the mission goes on.
-[*][b]Nothing gets stuck[/b] – if part of an update goes missing on the way, the friend's game asks for it again instead of standing still. Still in testing!
+[*][b]Long missions[/b] – big updates now go to the friend in smaller pieces, and anything lost on the way is sent again. This should stop the friend's game from hanging or crashing a few turns into a mission. Still in testing!
 [/list]
 
 [h2]Next up[/h2]

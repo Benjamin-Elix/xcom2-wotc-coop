@@ -75,6 +75,7 @@ var config float            CampaignTransferTimeoutSeconds;
 var config float            CampaignProgressLogSeconds; // see XComCoop_Session.ProgressLogDue
 var config float            CampaignRepairAfterSeconds; // client: see XComCoop_Session.AskForMissingParts
 var config int              CampaignRepairParts;        // host: see XComCoop_Session.SendMissingParts
+var config int              MaxPartsInFlight;           // host: see XComCoop_Session.HoldBackParts
 var config float            QueuedRequestsWaitSeconds;
 var config int              RequestFollowUpFrames;      // phase 4: see XComCoop_Session.BuildHostReplay
 var config bool             bHostListensDuringMission;  // phase 5, step 1: see XComCoop_Session.StartMissionServer

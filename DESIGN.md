@@ -658,7 +658,8 @@ etter testene 06.12.2026 er bygg 172702Z, ikke testet, se «Testen 06.12.2026»,
 06.12.2026: to kopier på én PC»; brukerens sju ønsker fra den økta er bygg 182152Z og flyvningen i bakgrunnen bygg
 183654Z, ikke testet, se samme sted; rettingene etter testen 10.12.2026 er bygg 213117Z, fallet fra Skyrangeren
 samtidig bygg 215807Z og reparasjonen av oppdateringer som står fast bygg 223857Z, alt med i 223857Z og ikke testet,
-se «Testen 10.12.2026» under steg 6):
+se «Testen 10.12.2026» under steg 6; store overføringer sendes i porsjoner fra 11.12.2026, ikke testet, se
+«Rapporten 11.12.2026» samme sted):
 1. **Klienten ser på vertens oppdrag.** Bygget 02.12.2026, se under. Å laste oppdraget og se oppdateringene virket i
    testen; å komme tilbake til Avengeren er ikke prøvd (se «Slutten av et oppdrag» under steg 5).
 2. **Klienten styrer sine soldater.** Troppen deles, klienten kan bare velge sine. Når klienten bruker en evne, går valget
@@ -1579,6 +1580,33 @@ bygg 204918Z hos begge). Rettet i bygg 213117Z, ikke testet:
     - Logglinjer: hos klienten «nothing more of update N … asking for the rest», «came whole after asking», «threw
       away N parts»; hos verten «parts of update N and nothing more comes», «sending parts … again», «has not moved
       on for 15 s».
+
+**Rapporten 11.12.2026: krasj etter noen runder, tre oppdrag på rad** (Tao vert, Roronoa klient, Hamachi).
+- Tao: «we had tried 3 missions with my friend, he always crash after a few turns».
+- Roronoas logg (pastebin An5HND8e, 11.12 12:44) er igjen kuttet ved 50 KB, etter 4 minutter på Avengeren. Den
+  ender med «(605 Ko restants)» og er kopiert fra en forhåndsvisning. Selve krasjet er ikke i den.
+- De kjørte bygget fra 08.12 (204918Z), det siste som er lastet opp (Steams workshop_log: 08.12 22:03).
+  Klientloggen bekrefter det: `XComCoopMirror` kommer med `RawParams(0)`. Fra 223857Z har den nummeret.
+- **Grensen på 1149 deler er ikke tilfeldig.** Delene sluttet å komme ved 1149 hver gang:
+  - Roronoa fikk 1149 deler av kampanjen 08.12 (vertens logg), 09.12 og 11.12 (begge klientlogger: «Found Out of
+    Order Data @ 1149»).
+  - Brukerens vertslogg 10.12: 368 oppdateringer. Alle 365 som ble bekreftet, hadde 1123 deler eller færre. De to
+    eneste over 1149 (366: 1152 deler, 367: 1222) kom aldri fram. Den tredje ubekreftede (287, 403 deler) gikk ut
+    rett før oppdraget lastet.
+- Den gamle utgaven sendte neste oppdatering oppå en som manglet («sending the next one anyway»). Hos testkompisen
+  sto klienten da fast. Hos Roronoa krasjet den trolig, men det er ikke sett.
+- Oppdateringene vokser med oppdraget, og deres er større: kampanjen har 19000 bilder, og grunnlaget for
+  forskjellene er 720 KB mot våre 348 KB. Derfor når de 1149 deler etter noen runder.
+- **Rettet 11.12.2026 (ikke testet):** verten har aldri mer enn `MaxPartsInFlight` (900) deler av én overføring i
+  spillets sendekø om gangen (`HoldBackParts`). Resten går etter hvert som klienten melder fremgang
+  (`QueueMoreParts`, fra `XComCoopUpdateProgress`, `XComCoopCampaignProgress` og forespørslene om resten).
+  - Klienten melder på hvert livstegn (2 s). Linjen tar 200000 byte/s («Game client on port 7777, rate 200000»),
+    så 900 deler tar omtrent 2,7 s, og neste porsjon er på vei før den forrige er ute.
+  - Reparasjonen fra 10.12 er med som reserve.
+  - Logglinjer hos verten: «N of the M parts go now; the other K when …», «has N of the M parts; parts A to B go
+    in the game's send queue».
+- Spor til senere: ratet på 200000 byte/s kan være en stor del av forsinkelsen i oppdrag. En oppdatering på 360 KB
+  tar 1,8 s bare på linjen.
 
 **Fallet fra Skyrangeren samtidig** (bygget 10.12.2026, bygg 215807Z, protokoll 16, ikke testet; alt er lest ut
 av spillets kode):

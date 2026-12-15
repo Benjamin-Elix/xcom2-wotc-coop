@@ -381,6 +381,7 @@ var float CampaignProgressLoggedAt; // both, Util.Now(): when the log last said 
 var array<XComGameStateNetworkManager.PendingGameData> CampaignParts; // host: a copy of the parts the whole campaign or mission on its way went out in (KeepCampaignParts)
 var int CampaignRepairRounds;       // host: how often parts of it went out again (SendMissingParts)
 var int CampaignRepairUpTo;         // host: the last round went up to this part of CampaignParts, not included
+var int PartsQueuedUpTo;            // host: the parts of CampaignParts before this one are or were in the game's send queue; the rest wait for the client (HoldBackParts)
 var int RepairAsks;                 // client: how often it asked the host for the rest of it (AskForMissingParts)
 var float RepairAskedWait;          // client: HistoryWaitSeconds when it last asked; 0 = not since more came
 // The host's updates when parts of them go missing (see "updates that get stuck").
@@ -3176,6 +3177,7 @@ function HandleCampaignProgress(array<byte> RawParams)
 		// finds that nothing more comes. (The parts come in order, so how many it has says which.)
 		SendMissingParts(CampaignRepairUpTo);
 	}
+	QueueMoreParts(ClientHasParts);
 	NotifyChanged();
 }
 
@@ -3200,6 +3202,73 @@ function KeepCampaignParts(XComGameStateNetworkManager NetMgr, int Count, option
 		Say("Session: kept a copy of its parts to send again what gets lost: the first " $ DescribePart(CampaignParts[0])
 			$ ", the last " $ DescribePart(CampaignParts[CampaignParts.Length - 1]));
 	}
+	HoldBackParts(NetMgr);
+}
+
+/// Host (KeepCampaignParts, right after the game queued a transfer): the parts past the first MaxPartsInFlight
+/// come out of the game's send queue again, and go when the client has the ones before them (QueueMoreParts).
+/// On 08.12, 09.12 and 11.12.2026 the client got the first 1149 parts of a big transfer and none after them (the
+/// client's own log: "Found Out of Order Data @ 1149"), and on 10.12.2026 the only two updates of more than 1149
+/// parts never came, while all 365 smaller ones did (the largest had 1123). Why the game loses them is not known;
+/// a smaller batch it has never lost. The old answer to such an update (the next one on top of it) left the
+/// client's history without its base, and the client hung or crashed a few turns into each mission.
+function HoldBackParts(XComGameStateNetworkManager NetMgr)
+{
+	local int Limit, First, Held, i;
+
+	PartsQueuedUpTo = CampaignParts.Length;
+	Limit = class'XComCoop_Config'.default.MaxPartsInFlight;
+	if (Limit <= 0 || CampaignParts.Length <= Limit)
+	{
+		return;
+	}
+	// The copy is the end of the queue (KeepCampaignParts), so its part number Limit is here. Only parts the
+	// game has not started on come out.
+	First = NetMgr.OutGameData.Length - CampaignParts.Length + Limit;
+	for (i = NetMgr.OutGameData.Length - 1; i >= First && NetMgr.OutGameData[i].PendingState == ePDS_NotHandled; i--)
+	{
+		Held++;
+	}
+	if (Held <= 0)
+	{
+		return;
+	}
+	NetMgr.OutGameData.Remove(NetMgr.OutGameData.Length - Held, Held);
+	PartsQueuedUpTo = CampaignParts.Length - Held;
+	`log("Session: " $ PartsQueuedUpTo $ " of the " $ CampaignParts.Length $ " parts go now; the other " $ Held
+		$ " when " $ OtherName() $ " has the first ones",, 'XComCoop');
+}
+
+/// Host: the client has ClientHas parts of the transfer on its way (CMD_CAMPAIGN_PROGRESS, CMD_UPDATE_PROGRESS,
+/// or its asking for the rest). Held-back parts (HoldBackParts) go in the game's send queue, up to
+/// MaxPartsInFlight ahead of what it has. They follow the ones before them, as the game queued them.
+function QueueMoreParts(int ClientHas)
+{
+	local XComGameStateNetworkManager NetMgr;
+	local XComGameStateNetworkManager.PendingGameData Part;
+	local int Limit, From, EndPart, i;
+
+	Limit = class'XComCoop_Config'.default.MaxPartsInFlight;
+	if (Limit <= 0 || PartsQueuedUpTo >= CampaignParts.Length)
+	{
+		return;
+	}
+	EndPart = Min(CampaignParts.Length, Max(0, ClientHas) + Limit);
+	if (EndPart <= PartsQueuedUpTo)
+	{
+		return;
+	}
+	NetMgr = `XCOMNETMANAGER;
+	From = PartsQueuedUpTo;
+	for (i = From; i < EndPart; i++)
+	{
+		Part = CampaignParts[i];
+		Part.PendingState = ePDS_NotHandled;
+		NetMgr.OutGameData.AddItem(Part);
+	}
+	PartsQueuedUpTo = EndPart;
+	`log("Session: " $ OtherName() $ " has " $ ClientHas $ " of the " $ CampaignParts.Length $ " parts; parts " $ From
+		$ " to " $ (EndPart - 1) $ " go in the game's send queue",, 'XComCoop');
 }
 
 /// Host: nothing more of the whole campaign or mission reaches the client, and it says what it has
@@ -3249,6 +3318,7 @@ function HandleCampaignMissing(array<byte> RawParams)
 		$ ", order " $ OrderIdx $ ", offset " $ LastOffset $ " of " $ OfParts $ ")" : ""));
 	StartPart = FindPartAfter(Have, DataType, HistoryIdx, OrderIdx, LastOffset);
 	SendMissingParts(StartPart);
+	QueueMoreParts(Have);
 }
 
 /// Host: where in the kept copy the parts the client lacks begin, after the one it has last. With none there,
@@ -3309,6 +3379,8 @@ function SendMissingParts(int StartPart)
 	}
 	CampaignRepairRounds++;
 	CampaignRepairUpTo = EndPart;
+	// Held-back parts among them are in the queue now too (QueueMoreParts goes on after them).
+	PartsQueuedUpTo = Max(PartsQueuedUpTo, EndPart);
 	Say("Session: sending parts " $ StartPart $ " to " $ (EndPart - 1) $ " of " $ CampaignParts.Length $ " again (round "
 		$ CampaignRepairRounds $ "): " $ Added $ " back in the game's send queue" $ (Queued > 0 ? ", " $ Queued $ " still in it" : ""));
 	NotifyChanged();
@@ -3415,8 +3487,15 @@ function int AddInDataParams(XComGameStateNetworkManager NetMgr, out array<byte>
 //   far (WatchMirrorAck). Never the next one on top of it.
 // - Before the whole campaign or mission comes, the client's game throws away what it still holds of an earlier
 //   transfer (ClearIncomingLeftovers), and late parts of an update while it comes (PurgeForeignParts).
+// - (11.12.2026) No more than MaxPartsInFlight parts of one transfer are in the game's send queue at a time; the
+//   rest go as the client says how far it has come (HoldBackParts, QueueMoreParts). The part that went missing was
+//   no chance loss: the two updates of 10.12.2026 that never came were the only two of more than 1149 parts, and
+//   the two Workshop players' client got exactly 1149 parts of their campaign on 08.12, 09.12 and 11.12.2026. The
+//   same two lost three missions on 11.12.2026, the client "always" crashing after a few turns, with the build of
+//   08.12.2026 (the client's log: the host's updates carried no number); their updates are bigger (a campaign of
+//   19000 frames), so they reach that size sooner.
 //
-// Read from the game's code and the two logs; not yet seen running (built 10.12.2026).
+// Read from the game's code and the logs; not yet seen running (built 10.12 and 11.12.2026).
 
 /// Host (Heartbeat, MirrorSend): has the update on its way stood still too long? Then the client is sent the
 /// campaign or the mission so far whole.
@@ -3463,6 +3542,10 @@ function HandleUpdateProgress(array<byte> RawParams)
 		MirrorAckWaitFrom = class'XComCoop_Util'.static.Now();
 	}
 	`log("Session: " $ OtherName() $ " has " $ Bytes $ " bytes in " $ Have $ " of the " $ CampaignParts.Length $ " parts of update " $ Num,, 'XComCoop');
+	if (KeptUpdate == MirrorSent)
+	{
+		QueueMoreParts(Have);
+	}
 }
 
 /// Host: nothing more of the update on its way reaches the client, and it says what it has (AskForUpdateParts).
@@ -3499,6 +3582,7 @@ function HandleUpdateMissing(array<byte> RawParams)
 		$ HistoryIdx $ ", order " $ OrderIdx $ ", offset " $ LastOffset $ " of " $ OfParts $ ")" : ""));
 	StartPart = FindPartAfter(Have, DataType, HistoryIdx, OrderIdx, LastOffset);
 	SendMissingParts(StartPart);
+	QueueMoreParts(Have);
 }
 
 /// Client (WatchHostLink, every heartbeat while an update is on its way): what the game's network layer holds
@@ -3690,7 +3774,8 @@ function WatchCampaignSend()
 		$ " parts (" $ NotSent $ " not sent yet, " $ Unconfirmed $ " sent and not confirmed); " $ OtherName()
 		$ (ClientHasBytes < 0 ? " has not said how much it has" : " has " $ ClientHasBytes $ " bytes in " $ ClientHasParts $ " parts"
 			$ (ClientOfParts > 0 ? " of " $ ClientOfParts : ""))
-		$ (CampaignRepairRounds > 0 ? "; parts went out again in " $ CampaignRepairRounds $ " rounds, up to part " $ CampaignRepairUpTo : ""));
+		$ (CampaignRepairRounds > 0 ? "; parts went out again in " $ CampaignRepairRounds $ " rounds, up to part " $ CampaignRepairUpTo : "")
+		$ (PartsQueuedUpTo < CampaignParts.Length ? "; " $ (CampaignParts.Length - PartsQueuedUpTo) $ " parts wait for room (MaxPartsInFlight)" : ""));
 }
 
 /// Client (WatchHostLink, while an announced campaign or mission has not come): what of it the game's
@@ -18110,6 +18195,7 @@ function SetState(ECoopSessionState NewState)
 	{
 		// The copy to send lost parts again from is kept only while the whole campaign or mission is on its way.
 		CampaignParts.Length = 0;
+		PartsQueuedUpTo = 0;
 	}
 	if (NewState != eCoopState_InCampaign && (bGeoscapeRequestWaiting || ClientWaitingRequestId != 0))
 	{
@@ -18147,6 +18233,7 @@ function Reset()
 	CampaignParts.Length = 0;
 	CampaignRepairRounds = 0;
 	CampaignRepairUpTo = 0;
+	PartsQueuedUpTo = 0;
 	RepairAsks = 0;
 	RepairAskedWait = 0;
 	bIsHost = false;

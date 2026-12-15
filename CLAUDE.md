@@ -84,3 +84,7 @@ Ikke publiser med ModBuddy. Den skriver over tittelen og teksten hver gang, og d
 Den leser også hver linje med `[...]` som en ny seksjon, så BBCode blir borte. Bygget skriver derfor teksten som ren
 tekst på én linje i `.XComMod`, i tilfelle ModBuddy brukes likevel. Tittelen i `.XComMod` er `<Title>` fra x2proj
 uten hakeparenteser (brukeren valgte navnet 08.12.2026: «[WOTC] Full Campaign Co-op – Shared Avenger (Online)»).
+
+Alternative Mod Uploader er installert (15.12.2026) og er det brukeren bruker når han laster opp for hånd, i stedet
+for ModBuddy: `E:\SteamLibrary\steamapps\common\XCOM 2 War of the Chosen SDK\AlternativeModUploader\Firaxis.SteamWorkshop.exe`.
+Den beholder tittel og tekst på Workshop-siden og lar ham huke av tagger. `.scripts\publish.ps1` gjelder fortsatt.
